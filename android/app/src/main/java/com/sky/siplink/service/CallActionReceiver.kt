@@ -10,7 +10,7 @@ class CallActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val calls = (context.applicationContext as SipLinkApp).engine.calls
         when (intent.action) {
-            CallNotifier.ACTION_DECLINE -> calls.decline()
+            CallNotifier.ACTION_DECLINE -> calls.decline(CallNotifier.callOf(intent))
             CallNotifier.ACTION_HANG_UP -> calls.hangUp()
         }
     }

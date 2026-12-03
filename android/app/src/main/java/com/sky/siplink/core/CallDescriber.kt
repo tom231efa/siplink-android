@@ -17,6 +17,8 @@ import org.linphone.core.Core
 
 /** Facts about a call that the SIP core does not keep for us ([CallManager]). */
 internal class CallMeta(
+    /** Tells the call from every other one since the app started ([CallInfo.id]). */
+    val id: Long,
     var intercom: Boolean = false,
     var supervision: SupervisionMode? = null,
     var connectedAt: Long? = null,
@@ -73,6 +75,7 @@ internal class CallDescriber(
         val ringing = isRinging(call)
         val videoAllowed = settings.current.videoCalls
         return CallInfo(
+            id = meta.id,
             phase = phaseOf(call),
             remoteName = party.name,
             remoteAddress = party.address,

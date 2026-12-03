@@ -233,7 +233,11 @@ private fun ColumnScope.RoomHead(info: CallInfo, room: RoomInfo, calls: CallMana
         enter = expandVertically() + fadeIn(),
         exit = shrinkVertically() + fadeOut(),
     ) {
-        WaitingForRoom(info.waitingCall, onJoin = { calls.joinRoom()?.let(onNotice) }, onDecline = calls::decline)
+        WaitingForRoom(
+            info.waitingCall,
+            onJoin = { calls.joinRoom()?.let(onNotice) },
+            onDecline = { info.waitingCall?.let { calls.decline(it.id) } },
+        )
     }
     NoticeLine(notice)
 }

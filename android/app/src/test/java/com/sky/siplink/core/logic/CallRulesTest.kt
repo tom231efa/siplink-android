@@ -21,6 +21,22 @@ class CallRulesTest {
     }
 
     @Test
+    fun `an answer is for the call it names and for no other`() {
+        // Two calls ring at once: the first is the current one, the second waits beside it.
+        assertEquals("The key of the first call", 7L, CallRules.ringingMeant(7, listOf(7, 8)))
+        assertEquals("The key of the call that waits", 8L, CallRules.ringingMeant(8, listOf(7, 8)))
+        assertNull("The call it was shown for is gone, another one rings", CallRules.ringingMeant(7, listOf(8)))
+        assertNull(CallRules.ringingMeant(7, emptyList()))
+    }
+
+    @Test
+    fun `an answer that names no call is for the current one, else for the one that waits`() {
+        assertEquals("Both ring", 7L, CallRules.ringingMeant(null, listOf(7, 8)))
+        assertEquals("The current call is up and the other one waits", 8L, CallRules.ringingMeant(null, listOf(8)))
+        assertNull(CallRules.ringingMeant(null, emptyList()))
+    }
+
+    @Test
     fun `a supervised call or a transfer under way keeps the calls out of the room`() {
         assertNull(zh(CallRules.roomRefusal(supervised = false, transferring = false)?.let { Phrase.of(it) }))
         assertEquals("监听通话不能加入会议室", zh(CallRules.roomRefusal(supervised = true, transferring = false)?.let { Phrase.of(it) }))

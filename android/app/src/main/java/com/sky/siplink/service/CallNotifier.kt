@@ -99,11 +99,12 @@ class CallNotifier(private val context: Context, private val language: AppLangua
             .setContentTitle(info.remoteName)
             .setContentText(text(Phrase.of(R.string.notification_incoming_text, Phrase.of(incomingLabel(info)), info.remoteAddress)))
             .setStyle(
+                // Its keys are for the call it names: another one may ring beside it.
                 NotificationCompat.CallStyle.forIncomingCall(
                     person(info),
-                    broadcast(ACTION_DECLINE),
+                    broadcast(ACTION_DECLINE, info.id),
                     // Answering goes through the call screen so the app is visible and may use the microphone.
-                    activity(CallActivity::class.java, CallActivity.ACTION_ANSWER, REQUEST_ANSWER),
+                    activity(CallActivity::class.java, CallActivity.ACTION_ANSWER, REQUEST_ANSWER, info.id),
                 ),
             )
             .setContentIntent(openCall)
@@ -152,21 +153,24 @@ class CallNotifier(private val context: Context, private val language: AppLangua
     private fun person(info: CallInfo): Person =
         Person.Builder().setName(info.remoteName).setImportant(true).build()
 
-    private fun activity(target: Class<*>, action: String?, requestCode: Int): PendingIntent =
+    /** @param call the call the key is for ([CallInfo.id]); null: whichever one the action finds */
+    private fun activity(target: Class<*>, action: String?, requestCode: Int, call: Long? = null): PendingIntent =
         PendingIntent.getActivity(
             context,
             requestCode,
-            Intent(context, target).setAction(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            Intent(context, target).setAction(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).naming(call),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
-    private fun broadcast(action: String): PendingIntent =
+    private fun broadcast(action: String, call: Long? = null): PendingIntent =
         PendingIntent.getBroadcast(
             context,
             action.hashCode(),
-            Intent(context, CallActionReceiver::class.java).setAction(action),
+            Intent(context, CallActionReceiver::class.java).setAction(action).naming(call),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+
+    private fun Intent.naming(call: Long?): Intent = apply { if (call != null) putExtra(EXTRA_CALL, call) }
 
     /** The language of the app changed: the channels are named in it. */
     fun onLanguageChanged() = createChannels()
@@ -206,6 +210,10 @@ class CallNotifier(private val context: Context, private val language: AppLangua
 
         const val ACTION_DECLINE = "com.sky.siplink.action.DECLINE"
         const val ACTION_HANG_UP = "com.sky.siplink.action.HANG_UP"
+        private const val EXTRA_CALL = "com.sky.siplink.extra.CALL"
+
+        /** The call a key of the incoming call notification is for ([CallInfo.id]); null when [intent] names none. */
+        fun callOf(intent: Intent): Long? = intent.getLongExtra(EXTRA_CALL, 0).takeIf { it != 0L }
 
         private const val CHANNEL_SERVICE = "service"
         private const val CHANNEL_INCOMING = "incoming_call"

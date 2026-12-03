@@ -89,7 +89,7 @@ internal class CallFollower(
             Call.State.Connected, Call.State.StreamsRunning -> {
                 val meta = legs.metaOf(call)
                 if (meta.connectedAt == null) meta.connectedAt = SystemClock.elapsedRealtime()
-                if (same(call, legs.current) || same(call, legs.other)) host.dismissIncomingCall()
+                if (same(call, legs.current) || same(call, legs.other)) announceNoMore(call)
                 if (callState == Call.State.StreamsRunning) {
                     video.onStreaming(call)
                     recorder.onStreaming(call, inRoom = room.isMember(call))
@@ -103,7 +103,7 @@ internal class CallFollower(
                 val meta = legs.metaOf(call)
                 meta.endReason = CallSupport.endReason(call, callState, meta.connectedAt != null, message)
                 room.onEnded(call, meta.endReason)
-                if (same(call, legs.current) || same(call, legs.other)) host.dismissIncomingCall()
+                if (same(call, legs.current) || same(call, legs.other)) announceNoMore(call)
                 feed.publish()
             }
 
@@ -172,6 +172,16 @@ internal class CallFollower(
                 }
             }
         }
+    }
+
+    /**
+     * [call] is up or over, so it rings no more: the notification of the incoming call goes,
+     * unless the call beside it still rings. Then it stays, and names that call from now on: this
+     * report also comes for the call that is up, each time its sound runs again.
+     */
+    private fun announceNoMore(call: Call) {
+        val ringing = legs.announced(except = call)
+        if (ringing == null) host.dismissIncomingCall() else host.updateIncomingCall(feed.describe(ringing))
     }
 
     private fun ring(call: Call, info: CallInfo) {

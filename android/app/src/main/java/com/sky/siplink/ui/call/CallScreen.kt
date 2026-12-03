@@ -113,7 +113,7 @@ internal enum class Controls { INCOMING, ACTIVE, ENDED }
  */
 @Composable
 fun CallScreen(
-    onAnswer: (video: Boolean) -> Unit,
+    onAnswer: (video: Boolean, id: Long) -> Unit,
     onFinished: () -> Unit,
     glass: Boolean = false,
     endRoomAsked: Boolean = false,
@@ -399,7 +399,7 @@ private fun CallContent(
     videoMode: Boolean,
     topBar: @Composable () -> Unit,
     onControlsPlaced: (Rect) -> Unit,
-    onAnswer: (video: Boolean) -> Unit,
+    onAnswer: (video: Boolean, id: Long) -> Unit,
     onToggleVideo: () -> Unit,
     onAcceptVideo: () -> Unit,
     onOpenKeypad: () -> Unit,
@@ -434,7 +434,12 @@ private fun CallContent(
                 label = "callControls",
             ) { mode ->
                 when (mode) {
-                    Controls.INCOMING -> IncomingControls(videoOffered = info.videoOffer, onAnswer = onAnswer, onDecline = calls::decline)
+                    // The slider is the current call's, also while a second one rings in the banner above.
+                    Controls.INCOMING -> IncomingControls(
+                        videoOffered = info.videoOffer,
+                        onAnswer = { video -> onAnswer(video, info.id) },
+                        onDecline = { calls.decline(info.id) },
+                    )
                     Controls.ACTIVE -> ActiveControls(info, calls, onOpenKeypad, onOpenTransfer, onOpenShortcuts, onToggleVideo, onOpenRoom, onNotice, compact)
                     Controls.ENDED -> Spacer(Modifier.fillMaxWidth())
                 }
@@ -599,7 +604,12 @@ private fun ColumnScope.CallHead(
         enter = expandVertically() + fadeIn(),
         exit = shrinkVertically() + fadeOut(),
     ) {
-        WaitingCallBanner(info.waitingCall, onAnswer = calls::answer, onDecline = calls::decline)
+        // Its keys are the waiting call's alone; they do nothing once it is gone and the banner folds away.
+        WaitingCallBanner(
+            info.waitingCall,
+            onAnswer = { info.waitingCall?.let { calls.answer(id = it.id) } },
+            onDecline = { info.waitingCall?.let { calls.decline(it.id) } },
+        )
     }
     AnimatedVisibility(
         visible = info.heldCall != null,

@@ -58,7 +58,10 @@ class CallManager(
         val isAppVisible: Boolean
         fun showIncomingCall(info: CallInfo)
 
-        /** The call that is being announced got a better name (found in the directory). */
+        /**
+         * What is being announced changed: the call got a better name (found in the directory), or
+         * another call is the one that rings now. Shows nothing where nothing was shown.
+         */
         fun updateIncomingCall(info: CallInfo)
         fun dismissIncomingCall()
         fun onCallActivityChanged()
@@ -239,27 +242,37 @@ class CallManager(
     // ---------------------------------------------------------------- answering / ending
 
     /**
-     * Answers the ringing call: the waiting one if there is one, else the current one.
+     * Answers a ringing call. Two can ring at once, the current one and one that waits beside it:
+     * a key answers the call it is shown with ([id]), see [CallRules.ringingMeant].
      *
      * @param video take the video the caller offers (the camera is sent if the app may use
      *   it); without, the call is answered audio-only
+     * @param id [CallInfo.id] or [SideCall.id] of the call meant; null: the current call, or the
+     *   one that waits when the current one does not ring
      * @return a user readable error, or null: next to the room the call can only be answered
      *   into it, and one that does not fit keeps ringing
      */
-    fun answer(video: Boolean = false): String? = CoreThread.wait("CallManager.answer") {
+    fun answer(video: Boolean = false, id: Long? = null): String? = CoreThread.wait("CallManager.answer") {
+        val call = ringing(id) ?: return@wait null
         autoAnswer.cancel()
         if (room.isOpen) return@wait joinRoom()
-        val waiting = legs.other?.takeIf(::isRinging)
-        if (waiting != null) {
+        if (same(call, legs.other)) {
             // The core puts the running call on hold by itself when another one is accepted.
             legs.other = legs.current
-            legs.current = waiting
-            accept(waiting, video)
+            legs.current = call
+            accept(call, video)
             publish()
-            return@wait null
+        } else {
+            accept(call, video)
         }
-        legs.current?.takeIf(::isRinging)?.let { accept(it, video) }
         null
+    }
+
+    /** The ringing call an answer or a refusal is for ([CallRules.ringingMeant]); null: none. */
+    private fun ringing(id: Long?): Call? {
+        val ringing = listOfNotNull(legs.current, legs.other).filter(::isRinging)
+        val meant = CallRules.ringingMeant(id, ringing.map { metaOf(it).id }) ?: return null
+        return ringing.first { metaOf(it).id == meant }
     }
 
     private fun accept(call: Call, video: Boolean) {
@@ -273,15 +286,11 @@ class CallManager(
         call.acceptWithParams(params)
     }
 
-    /** Declines the ringing call: the waiting one if there is one, else the current one. */
-    fun decline() = CoreThread.post {
+    /** Declines a ringing call, chosen as [answer] chooses it: the one that waits beside another is told the user is busy. */
+    fun decline(id: Long? = null) = CoreThread.post {
+        val call = ringing(id) ?: return@post
         autoAnswer.cancel()
-        val waiting = legs.other?.takeIf(::isRinging)
-        if (waiting != null) {
-            waiting.decline(Reason.Busy)
-            return@post
-        }
-        legs.current?.takeIf(::isRinging)?.decline(Reason.Declined)
+        call.decline(if (same(call, legs.other)) Reason.Busy else Reason.Declined)
     }
 
     fun hangUp() = CoreThread.post {
@@ -506,12 +515,14 @@ class CallManager(
 
     private fun partyOf(call: Call): SideCall = describer.partyOf(call)
 
-    /** The directory found a name: show it on the call that is up, and where that call is being announced. */
+    /** The call beside the current one or the room, as the screen shows it and its keys name it. */
+    private fun sideOf(call: Call): SideCall = partyOf(call).copy(id = metaOf(call).id)
+
+    /** The directory found a name: show it on the call that is up, and where a call is being announced. */
     private fun onNamesFound() {
         room.onSidesChanged()
-        val info = publish() ?: return
-        val call = legs.current ?: return
-        if (isRinging(call) && call.dir == Call.Dir.Incoming) toHost.updateIncomingCall(info)
+        publish() ?: return
+        legs.announced()?.let { toHost.updateIncomingCall(describe(it)) }
     }
 
     /**
@@ -534,7 +545,7 @@ class CallManager(
         val info = room.snapshot()?.let { room ->
             // The room says no reason; a call says its own ([callInfo]).
             legs.endReason = null
-            describer.roomInfo(room, this.room, previous, live(legs.other)?.takeIf(::isRinging)?.let(::partyOf))
+            describer.roomInfo(room, this.room, previous, live(legs.other)?.takeIf(::isRinging)?.let(::sideOf))
         } ?: legs.current?.let(::callInfo) ?: return null
         state.value = info
         // The notification shows the call or the room: posted again when what it shows changes.
@@ -549,8 +560,8 @@ class CallManager(
         legs.endReason = reason
         return describe(call).copy(
             endReason = reason?.let(texts::render),
-            heldCall = second?.takeIf { !isRinging(it) }?.let(::partyOf),
-            waitingCall = second?.takeIf(::isRinging)?.let(::partyOf),
+            heldCall = second?.takeIf { !isRinging(it) }?.let(::sideOf),
+            waitingCall = second?.takeIf(::isRinging)?.let(::sideOf),
             consulting = legs.consulting && second != null,
             transfer = transfer.status,
             parked = transfer.parked,

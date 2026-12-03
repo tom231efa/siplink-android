@@ -89,8 +89,13 @@ enum class CallPhase { INCOMING, OUTGOING, CONNECTED, HELD, ENDED }
 
 enum class AudioRoute { EARPIECE, SPEAKER, BLUETOOTH, HEADSET }
 
-/** The second call of the device: either parked on hold or ringing on top of the current call. */
-data class SideCall(val name: String, val address: String)
+/**
+ * The second call of the device: either parked on hold or ringing on top of the current call.
+ *
+ * @param id what [CallInfo.id] is for the current call; 0 where it names a party that is not a
+ *   call of its own (a member of the room)
+ */
+data class SideCall(val name: String, val address: String, val id: Long = 0)
 
 enum class TransferStatus { IN_PROGRESS, SUCCEEDED, FAILED }
 
@@ -98,6 +103,11 @@ enum class TransferStatus { IN_PROGRESS, SUCCEEDED, FAILED }
 enum class SupervisionMode(val dtmf: Char) { LISTEN('4'), WHISPER('5'), BARGE('6') }
 
 data class CallInfo(
+    /**
+     * Tells this call from every other one since the app started, for an answer or a refusal
+     * meant for it alone; 0 for the conference room, which is no single call.
+     */
+    val id: Long = 0,
     val phase: CallPhase,
     val remoteName: String,
     val remoteAddress: String,

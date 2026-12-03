@@ -112,7 +112,8 @@ all=(RegistrationTest BasicCallTest TransferParkTest SupervisionTest CallHandlin
   CallerIdTest LineRoutingTest CodecTest DirectoryTest DirectoryTrustTest ShortcutStoreTest DirectoryCacheTest
   VideoCallTest VideoNoCameraTest ManagedLockTest ManagedScreensTest RemoteConfigTest
   AdvancedSettingsTest SdkDefaultsTest AccountFormTest ReleaseJsonTest UpdateCheckTest CallRecordingTest IncomingSlideTest NextCallScreenTest
-  ConferenceTest RoomEndingTest ConferencePacingTest VideoControlsTest VideoWindowTest CallConflictTest LandscapeScreensTest KeyboardTest
+  ConferenceTest RoomEndingTest ConferencePacingTest VideoControlsTest VideoWindowTest CallConflictTest TwoRingingCallsTest
+  LandscapeScreensTest KeyboardTest
   LockScreenTest TwinEntriesTest AppLanguageTest MainThreadStallTest EnglishScreensTest LanguageScreensTest)
 
 # The quick set, the run of a round of work: registering, calls in and out, transfer, the ways a
@@ -122,7 +123,7 @@ all=(RegistrationTest BasicCallTest TransferParkTest SupervisionTest CallHandlin
 # the whole suite.
 quick=(RegistrationTest BasicCallTest TransferParkTest CallHandlingTest CallerIdTest CodecTest
   DirectoryTrustTest ShortcutStoreTest DirectoryCacheTest AdvancedSettingsTest SdkDefaultsTest AccountFormTest
-  ReleaseJsonTest IncomingSlideTest CallConflictTest AppLanguageTest)
+  ReleaseJsonTest IncomingSlideTest CallConflictTest TwoRingingCallsTest AppLanguageTest)
 
 if [ "${1:-}" = quick ]; then
   shift

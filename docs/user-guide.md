@@ -127,6 +127,8 @@ In landscape, the in-call keypad takes the side of the controls and covers the h
 
 A call that arrives during a call shows "New call", with **Decline new call** or **Hold and answer**. With call waiting turned off in **Advanced settings**, such calls are rejected as busy (or forwarded, when forward when busy is set).
 
+The same holds while the first call is still ringing: the slider answers or declines the first call, the two buttons of "New call" act on the new one. The incoming call notification stays for as long as one of the calls rings, and its buttons act on the call it names.
+
 ### Intercom
 
 An incoming call that asks to be answered automatically is treated as an intercom call. Recognized SIP headers:

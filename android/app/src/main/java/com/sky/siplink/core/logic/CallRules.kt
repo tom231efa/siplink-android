@@ -40,6 +40,18 @@ object CallRules {
      */
     fun mayAnswerByItself(otherCallUp: Boolean, roomOpen: Boolean): Boolean = !otherCallUp && !roomOpen
 
+    /**
+     * Which of the ringing calls an answer or a refusal is for. One that names its call ([id],
+     * [com.sky.siplink.core.model.CallInfo.id]) is for that call alone, and for none once that
+     * call rings no more: the key of one call never takes another that came in meanwhile. One
+     * that names none is for the current call, and for the call that waits beside it when the
+     * current one does not ring.
+     *
+     * @param ringing the ids of the calls that ring, the current one first
+     * @return the id of the call meant, or null: none
+     */
+    fun ringingMeant(id: Long?, ringing: List<Long>): Long? = if (id == null) ringing.firstOrNull() else id.takeIf { it in ringing }
+
     /** Null when the calls may become a room; else why not. */
     @StringRes
     fun roomRefusal(supervised: Boolean, transferring: Boolean): Int? = when {

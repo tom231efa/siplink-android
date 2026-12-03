@@ -44,9 +44,18 @@ internal class CallLegs {
     var generation = 0
     private val metas = HashMap<Long, CallMeta>()
 
-    fun metaOf(call: Call): CallMeta = metas.getOrPut(call.nativePointer) { CallMeta() }
+    /** The last [CallMeta.id] given out: the address of a call is used again once the call is gone, a number is not. */
+    private var lastId = 0L
+
+    fun metaOf(call: Call): CallMeta = metas.getOrPut(call.nativePointer) { CallMeta(++lastId) }
 
     fun forget(call: Call): CallMeta? = metas.remove(call.nativePointer)
+
+    /**
+     * The call the notification of an incoming call names: the one that rings; of two, the one
+     * beside the other, which came in last or is the one left ringing. [except] is left out.
+     */
+    fun announced(except: Call? = null): Call? = listOfNotNull(other, current).firstOrNull { !same(it, except) && CallSupport.isRinging(it) }
 
     /** [placed] takes over what was known of the call it was placed in place of. */
     fun carry(placed: Call, meta: CallMeta) {

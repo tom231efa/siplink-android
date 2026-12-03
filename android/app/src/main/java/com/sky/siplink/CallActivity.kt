@@ -26,6 +26,7 @@ import com.sky.siplink.core.AppLanguage
 import com.sky.siplink.core.logic.VideoRules
 import com.sky.siplink.core.model.CallInfo
 import com.sky.siplink.core.model.ThemeMode
+import com.sky.siplink.service.CallNotifier
 import com.sky.siplink.ui.call.CallScreen
 import com.sky.siplink.ui.theme.SipLinkTheme
 import java.util.function.Consumer
@@ -56,14 +57,15 @@ class CallActivity : ComponentActivity() {
     private var answerNotice by mutableStateOf<String?>(null)
     private val onBlurChanged = Consumer<Boolean> { blurred = it }
 
-    /** Answering with video waits for the permissions; [answerWithVideo] remembers which way it was. */
+    /** Answering waits for the permissions; these remember which way it was, and which call ([answer]). */
     private var answerWithVideo = false
+    private var answerId: Long? = null
 
     // Answer whatever the user decides: without the microphone the call is simply one-way, and
     // without the camera the video only comes in.
     private val answerPermissions =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-            answerNotice = engine.calls.answer(answerWithVideo)
+            answerNotice = engine.calls.answer(answerWithVideo, answerId)
         }
 
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLanguage.wrap(newBase))
@@ -88,7 +90,7 @@ class CallActivity : ComponentActivity() {
         setContent {
             SipLinkTheme(themeMode = ThemeMode.DARK, dynamicColor = false) {
                 CallScreen(
-                    onAnswer = ::answer,
+                    onAnswer = { video, id -> answer(video, id) },
                     onFinished = ::finishAndRemoveTask,
                     glass = blurred,
                     endRoomAsked = endRoomAsked,
@@ -167,7 +169,7 @@ class CallActivity : ComponentActivity() {
             ACTION_ANSWER -> {
                 intent.action = null
                 // From the notification: audio-only, the camera is only started from the call screen.
-                answer(video = false)
+                answer(video = false, id = CallNotifier.callOf(intent))
             }
             // The hang up key of the notification of a room: the call screen asks first.
             ACTION_END_ROOM -> {
@@ -177,16 +179,20 @@ class CallActivity : ComponentActivity() {
         }
     }
 
-    /** @param video answer with the video the caller offers, the own camera included */
-    private fun answer(video: Boolean) {
+    /**
+     * @param video answer with the video the caller offers, the own camera included
+     * @param id the call the key was shown with ([com.sky.siplink.core.CallManager.answer])
+     */
+    private fun answer(video: Boolean, id: Long?) {
         val missing = buildList {
             add(Manifest.permission.RECORD_AUDIO)
             if (video) add(Manifest.permission.CAMERA)
         }.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isEmpty()) {
-            answerNotice = engine.calls.answer(video)
+            answerNotice = engine.calls.answer(video, id)
         } else {
             answerWithVideo = video
+            answerId = id
             answerPermissions.launch(missing.toTypedArray())
         }
     }
