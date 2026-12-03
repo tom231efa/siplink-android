@@ -16,10 +16,12 @@ type Region struct {
 	UpdatedAt string
 }
 
-// RegionUsage counts what still refers to a region.
+// RegionUsage counts what still refers to a region: the rows of every table that keeps
+// the region from being deleted (ON DELETE RESTRICT). Client groups are not counted; they
+// go with their region.
 type RegionUsage struct {
 	Admins       int
-	Books        int
+	Books        int // address books and external directories, which the 通讯录 list shows together
 	LDAPAccounts int
 	Templates    int
 	Clients      int
@@ -108,11 +110,11 @@ func (s *Store) RegionUsage(ctx context.Context, id int64) (RegionUsage, error) 
 func regionUsage(ctx context.Context, q querier, id int64) (RegionUsage, error) {
 	var u RegionUsage
 	err := q.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM admin_regions WHERE region_id = ?),
-		(SELECT count(*) FROM address_books WHERE region_id = ?),
+		(SELECT count(*) FROM address_books WHERE region_id = ?) + (SELECT count(*) FROM external_directories WHERE region_id = ?),
 		(SELECT count(*) FROM ldap_accounts WHERE region_id = ?),
 		(SELECT count(*) FROM config_templates WHERE region_id = ?) + (SELECT count(*) FROM key_templates WHERE region_id = ?)
 			+ (SELECT count(*) FROM client_templates WHERE region_id = ?),
-		(SELECT count(*) FROM clients WHERE region_id = ?)`, id, id, id, id, id, id, id).
+		(SELECT count(*) FROM clients WHERE region_id = ?)`, id, id, id, id, id, id, id, id).
 		Scan(&u.Admins, &u.Books, &u.LDAPAccounts, &u.Templates, &u.Clients)
 	return u, err
 }

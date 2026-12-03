@@ -56,6 +56,31 @@ func TestRegionsAndAdminsSuperOnly(t *testing.T) {
 	}
 }
 
+// TestRegionHeldByExternalDirectory: an external directory keeps its region as an address
+// book does. The region's directories figure counts it, the page offers no delete, and a
+// delete sent anyway is answered with the message of a region that is not empty.
+func TestRegionHeldByExternalDirectory(t *testing.T) {
+	h := newHarness(t)
+	east := h.region("华东")
+	root, _ := h.loggedIn("root", store.RoleSuper)
+	created(t, root.post("/directories", externalValues("华东目录", itoa(east))), "/directories/")
+
+	row := between(root.get("/regions").body, `<details class="list-row">`, `</details>`)
+	if !strings.Contains(row, `title="`+zhText("regions.col.books")+`">1<`) {
+		t.Errorf("directories of the region: %s", row)
+	}
+	if !strings.Contains(row, `disabled title="`+zhText("regions.not_empty")+`"`) {
+		t.Errorf("delete offered for a region with an external directory: %s", row)
+	}
+	body := root.follow(root.post("/regions/"+itoa(east)+"/delete", nil))
+	if !strings.Contains(body, zhText("regions.delete_not_empty", "name", "华东")) {
+		t.Errorf("delete of a region with an external directory: %s", between(body, `class="flash`, `</div>`))
+	}
+	if _, err := h.st.RegionByID(t.Context(), east); err != nil {
+		t.Errorf("region with an external directory deleted: %v", err)
+	}
+}
+
 var oncePassword = regexp.MustCompile(`id="once">([^<]+)<`)
 
 func TestAdminLifecycle(t *testing.T) {

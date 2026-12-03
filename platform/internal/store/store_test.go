@@ -3,6 +3,7 @@ package store_test
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strconv"
@@ -97,6 +98,85 @@ func TestLastSuperAndRegions(t *testing.T) {
 	}
 	if err := st.DeleteRegion(ctx, r.ID); err != nil {
 		t.Errorf("delete empty region: %v", err)
+	}
+}
+
+// TestRegionHolders: a row of any table that refers to a region and does not go with it
+// (no ON DELETE CASCADE or SET NULL) counts in the region's usage, and DeleteRegion
+// refuses the region with ErrInUse; rows that go with the region do not keep it. So a
+// region the regions page shows as unused can always be deleted. The tables are read from
+// the schema, so that one added later is checked too; the rows are written with foreign
+// key checks off, every other required column set to 1.
+func TestRegionHolders(t *testing.T) {
+	ctx := context.Background()
+	st := testutil.Store(t)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := &store.Region{Name: "华东"}
+	must(st.CreateRegion(ctx, r))
+	type ref struct{ table, column, onDelete string }
+	var refs []ref
+	rows, err := st.DB.QueryContext(ctx, `SELECT m.name, f."from", f.on_delete FROM sqlite_master m, pragma_foreign_key_list(m.name) f
+		WHERE m.type = 'table' AND f."table" = 'regions' ORDER BY m.name`)
+	must(err)
+	for rows.Next() {
+		var f ref
+		must(rows.Scan(&f.table, &f.column, &f.onDelete))
+		refs = append(refs, f)
+	}
+	must(rows.Err())
+	rows.Close()
+
+	conn, err := st.DB.Conn(ctx)
+	must(err)
+	defer conn.Close()
+	_, err = conn.ExecContext(ctx, `PRAGMA foreign_keys = OFF`)
+	must(err)
+	defer conn.ExecContext(ctx, `PRAGMA foreign_keys = ON`) // before the connection goes back to the pool
+	insert := func(f ref) {
+		t.Helper()
+		rows, err := conn.QueryContext(ctx, `SELECT name FROM pragma_table_info(?) WHERE "notnull" AND dflt_value IS NULL AND name <> ?`,
+			f.table, f.column)
+		must(err)
+		cols, args := []string{f.column}, []any{r.ID}
+		for rows.Next() {
+			var name string
+			must(rows.Scan(&name))
+			cols, args = append(cols, name), append(args, 1)
+		}
+		must(rows.Err())
+		rows.Close()
+		_, err = conn.ExecContext(ctx, `INSERT INTO `+f.table+`(`+strings.Join(cols, ", ")+`) VALUES(?`+strings.Repeat(", ?", len(cols)-1)+`)`, args...)
+		must(err)
+	}
+	held := map[string]bool{}
+	for _, f := range refs {
+		insert(f)
+		if f.onDelete == "CASCADE" || f.onDelete == "SET NULL" {
+			continue // stays for the delete at the end
+		}
+		held[f.table] = true
+		if u, err := st.RegionUsage(ctx, r.ID); err != nil || u.Empty() {
+			t.Errorf("%s: a row does not count in the region's usage: %+v %v", f.table, u, err)
+		}
+		if err := st.DeleteRegion(ctx, r.ID); !errors.Is(err, store.ErrInUse) {
+			t.Errorf("%s: delete of the region it refers to: %v", f.table, err)
+		}
+		_, err := conn.ExecContext(ctx, `DELETE FROM `+f.table+` WHERE `+f.column+` = ?`, r.ID)
+		must(err)
+	}
+	if !held["clients"] || !held["external_directories"] {
+		t.Fatalf("tables found that keep a region: %v", held)
+	}
+	if u, err := st.RegionUsage(ctx, r.ID); err != nil || !u.Empty() {
+		t.Errorf("usage with only rows that go with the region: %+v %v", u, err)
+	}
+	if err := st.DeleteRegion(ctx, r.ID); err != nil {
+		t.Errorf("delete of a region with only rows that go with it: %v", err)
 	}
 }
 
