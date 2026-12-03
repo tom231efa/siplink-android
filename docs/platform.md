@@ -2,7 +2,7 @@
 
 # Management platform
 
-[Home](../README.md) · [Features](features.md) · [Remote configuration](remote-configuration.md)
+[Home](../README.md) · [Quickstart](platform-quickstart.md) · [Features](features.md) · [Remote configuration](remote-configuration.md)
 
 The SipLink management platform provisions configuration to the SipLink Android client from one place: accounts, call settings, codecs, CA certificates, directories and shortcut keys. A phone binds by scanning a QR code in SipLink → Settings → Remote configuration and syncs regularly afterwards. The platform also provides an LDAP directory service.
 
@@ -12,41 +12,39 @@ The platform is a Go program with a web console; it keeps its data in SQLite and
 
 ## Deployment (Docker)
 
+For the steps from an empty host to the first bound phone, see the [Quickstart](platform-quickstart.md).
+
 Image: `ghcr.io/tom231efa/siplink` (linux/amd64, linux/arm64), tagged with the version number and `latest`.
 
-1. Create a directory, download [`platform/compose.yaml`](../platform/compose.yaml) into it, and prepare the data directory and the key file (keep the key file outside that directory):
+1. Download [`platform/compose.yaml`](../platform/compose.yaml) into a new directory, prepare `data/`, the 64-byte key file (outside that directory, container user uid `10001`), and `.env`, then start (HTTPS on port `443`, LDAP on port `389`):
 
    ```sh
    mkdir -p data
    head -c 64 /dev/urandom > {key-file-path}
    chmod 400 {key-file-path}
    sudo chown 10001:10001 data {key-file-path}
-   ```
 
-   Replace `{key-file-path}` with the real path, for example `/srv/siplink/siplink-key`. The user inside the container is uid 10001.
-
-2. Write `.env` next to `compose.yaml`:
-
-   ```sh
+   cat > .env <<'EOF'
    SIPLINK_PUBLIC_URL=https://{platform-domain}
    SIPLINK_KEY_PATH={key-file-path}
    # Optional: pin the image version (default latest)
    # SIPLINK_TAG={version}
-   # Optional: the name phones use for LDAP (default: the host name of SIPLINK_PUBLIC_URL)
+   # Optional: host name phones use for LDAP (default: host name of SIPLINK_PUBLIC_URL)
    # SIPLINK_LDAP_PUBLIC_HOST={platform-domain}
+   EOF
+
+   docker compose up -d
    ```
 
-   Replace `{platform-domain}` with a domain name the phones can reach, and `{version}` with the image version to use.
+   Replace `{key-file-path}` with the key file path outside this directory (for example `/srv/siplink/siplink-key`), `{platform-domain}` with a domain name (or IP address) phones can reach, and `{version}` with the image tag if pinned.
 
-3. Start: `docker compose up -d`. HTTPS is on port 443, LDAP on port 389.
-
-4. Create the first super administrator (the one-time password is printed only in the terminal and must be changed at the first sign-in; the command prints English unless a language is set, see [Languages](#languages)):
+2. Create the first super administrator (the one-time password is printed only in the terminal and must be changed at the first sign-in; output is English unless a language is set, see [Languages](#languages)):
 
    ```sh
    docker compose exec siplink siplink admin create --super {user-name}
    ```
 
-The platform has no web setup page: until an administrator exists, there is nothing on the web that someone else could claim first.
+The platform has no web setup page, so nothing on the web can be claimed before an administrator exists.
 
 ### Upgrading
 

@@ -2,7 +2,7 @@
 
 # 管理平台
 
-[返回首页](../../README.zh-CN.md) · [功能特性](features.md) · [远程配置](remote-configuration.md)
+[返回首页](../../README.zh-CN.md) · [快速上手](platform-quickstart.md) · [功能特性](features.md) · [远程配置](remote-configuration.md)
 
 SipLink 管理平台为 SipLink 安卓客户端集中下发配置：账号、通话设置、编解码器、CA 证书、通讯录和功能键。手机在 SipLink → 设置 → 远程配置 中扫描二维码完成绑定，之后定期同步。平台同时提供 LDAP 通讯录服务。
 
@@ -12,41 +12,39 @@ SipLink 管理平台为 SipLink 安卓客户端集中下发配置：账号、通
 
 ## 部署（Docker）
 
+从空主机到第一台手机绑定成功的步骤见[快速上手](platform-quickstart.md)。
+
 镜像：`ghcr.io/tom231efa/siplink`（linux/amd64、linux/arm64），标签为版本号和 `latest`。
 
-1. 新建一个目录，把 [`platform/compose.yaml`](../../platform/compose.yaml) 下载到其中，并准备数据目录和密钥文件（密钥文件放在该目录之外）：
+1. 新建目录并下载 [`platform/compose.yaml`](../../platform/compose.yaml) 到其中，准备 `data/`、64 字节密钥文件（放在该目录之外，容器内用户为 uid `10001`）和 `.env`，然后启动（HTTPS 端口 `443`，LDAP 端口 `389`）：
 
    ```sh
    mkdir -p data
    head -c 64 /dev/urandom > {密钥文件路径}
    chmod 400 {密钥文件路径}
    sudo chown 10001:10001 data {密钥文件路径}
-   ```
 
-   `{密钥文件路径}` 换成实际路径，例如 `/srv/siplink/siplink-key`。容器内的用户是 uid 10001。
-
-2. 在 `compose.yaml` 旁边写 `.env`：
-
-   ```sh
+   cat > .env <<'EOF'
    SIPLINK_PUBLIC_URL=https://{平台域名}
    SIPLINK_KEY_PATH={密钥文件路径}
    # 可选：固定镜像版本，默认 latest
    # SIPLINK_TAG={版本号}
    # 可选：手机访问 LDAP 用的名称，默认取 SIPLINK_PUBLIC_URL 的主机名
    # SIPLINK_LDAP_PUBLIC_HOST={平台域名}
+   EOF
+
+   docker compose up -d
    ```
 
-   `{平台域名}` 换成手机能访问到的域名，`{版本号}` 换成要使用的镜像版本。
+   `{密钥文件路径}` 换为该目录之外的实际路径（例如 `/srv/siplink/siplink-key`），`{平台域名}` 换为手机能访问到的域名（或 IP 地址），固定版本时把 `{版本号}` 换为镜像标签。
 
-3. 启动：`docker compose up -d`。HTTPS 在 443 端口，LDAP 在 389 端口。
-
-4. 建第一个超级管理员（一次性密码只打印在终端，首次登录必须修改；`-e LANG=zh_CN.UTF-8` 使命令输出中文，见[语言](#语言)）：
+2. 创建第一个超级管理员（一次性密码只打印在终端，首次登录必须修改；`-e LANG=zh_CN.UTF-8` 使命令输出中文，见[语言](#语言)）：
 
    ```sh
    docker compose exec -e LANG=zh_CN.UTF-8 siplink siplink admin create --super {用户名}
    ```
 
-平台没有初始化网页：在建好管理员之前，网页上没有任何可以抢先占用的入口。
+平台没有初始化网页，在建好管理员之前网页上没有可被抢先占用的入口。
 
 ### 升级
 

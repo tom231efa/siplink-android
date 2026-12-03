@@ -38,7 +38,7 @@ SipLink 是基于 [Linphone SDK](https://www.linphone.org/en/liblinphone-voip-sd
 - [应用截图](docs/zh-CN/screenshots.md)
 - [使用指南](docs/zh-CN/user-guide.md)：账号、通话、会议室、视频、功能码、快捷键、通讯录、录音、设置、语言
 - [远程配置](docs/zh-CN/remote-configuration.md)：载入与同步、锁定范围、配置文档格式
-- [管理平台](docs/zh-CN/platform.md)：集中下发配置的服务端，Docker 部署
+- [管理平台](docs/zh-CN/platform.md)：集中下发配置的服务端，Docker 部署（[快速上手](docs/zh-CN/platform-quickstart.md)）
 - [常见问题](docs/zh-CN/faq.md)：收不到来电、通话无声、证书、LDAP、更新
 - [隐私与权限](docs/zh-CN/privacy.md)：权限用途、联网对象、本机存储内容
 - [构建](docs/zh-CN/build.md)与[测试](docs/zh-CN/testing.md)

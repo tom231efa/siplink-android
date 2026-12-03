@@ -38,7 +38,7 @@ The update check contacts `api.github.com` and can be turned off in Settings, se
 - [Screenshots](docs/screenshots.md)
 - [User guide](docs/user-guide.md): accounts, calls, conference room, video, feature codes, shortcut keys, directories, recording, settings, languages
 - [Remote configuration](docs/remote-configuration.md): loading and sync, what is locked, configuration document format
-- [Management platform](docs/platform.md): the server that provisions configuration, Docker deployment
+- [Management platform](docs/platform.md): the server that provisions configuration, Docker deployment ([quickstart](docs/platform-quickstart.md))
 - [FAQ](docs/faq.md): no incoming calls, no sound in calls, certificates, LDAP, updates
 - [Privacy and permissions](docs/privacy.md): what each permission is for, what the app connects to, what is stored on the phone
 - [Building](docs/build.md) and [testing](docs/testing.md)

@@ -4,7 +4,7 @@
 
 为 SipLink 安卓客户端集中下发配置并提供 LDAP 通讯录的服务端：一个 Go 程序，带网页控制台，数据保存在 SQLite 中。
 
-- 部署与使用：[docs/zh-CN/platform.md](../docs/zh-CN/platform.md)
+- 部署与使用：[docs/zh-CN/platform.md](../docs/zh-CN/platform.md)（[快速上手](../docs/zh-CN/platform-quickstart.md)）
 - 设计：[docs/DESIGN.md](docs/DESIGN.md)
 - 下发给手机的配置文档格式：[docs/zh-CN/remote-configuration.md](../docs/zh-CN/remote-configuration.md)，样例见 [docs/examples/provisioning-document.json](docs/examples/provisioning-document.json)（由测试从固定输入生成，其中的密码和证书都是测试数据）
 
