@@ -1,6 +1,7 @@
 package com.sky.siplink.core
 
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import com.sky.siplink.core.logic.Json
 import com.sky.siplink.core.logic.RecordingRules
 import com.sky.siplink.core.logic.WavFormat
@@ -76,6 +77,12 @@ class RecordingStore(private val directory: File, private val keep: () -> Int) {
         io.execute { complete(base) }
     }
 
+    /** Returns once everything asked of the store so far is done. */
+    @VisibleForTesting
+    internal fun idle() {
+        io.submit {}.get()
+    }
+
     /** The file of [recording]; read it off the main thread. */
     fun fileOf(recording: Recording): File = File(directory, recording.file)
 
@@ -114,9 +121,11 @@ class RecordingStore(private val directory: File, private val keep: () -> Int) {
     private fun complete(base: String) {
         val raw = File(directory, "$base.$RAW")
         val factsFile = File(directory, "$base.$FACTS")
-        if (state.value.any { it.id == base }) {
-            // Listed already: only the cleaning up was cut short.
-            raw.delete()
+        val listed = state.value.firstOrNull { it.id == base }
+        if (listed != null) {
+            // Listed already: only the cleaning up was cut short. A recording that could not be
+            // converted is listed with this very file, which then stays.
+            if (listed.file != raw.name) raw.delete()
             factsFile.delete()
             return
         }
