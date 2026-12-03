@@ -57,6 +57,32 @@ func TestKeyImportLimits(t *testing.T) {
 	}
 }
 
+// TestClientImportOverSize: a client file or pasted text of more than 4 MiB is refused
+// whole, with the limit in the message; it is never cut at the limit, which would check
+// and import only the clients before it.
+func TestClientImportOverSize(t *testing.T) {
+	h := newHarness(t)
+	h.fixture("标准", nil)
+	h.region("华东")
+	root, _ := h.loggedIn("root", store.RoleSuper)
+	upTo := padded("名称,区域,客户端模板,总部用户名,总部密码\n甲,华东,标准,2001,pw\n", maxClientCSV, "#")
+	over := append(append([]byte(nil), upTo...), "乙,华东,标准,2002,pw\n"...) // the last client lies past the limit
+	refused := zhText("clients.import.unreadable", "mb", maxClientCSV>>20)
+	paste := func(data []byte) resp {
+		ct, body := multipartForm(map[string]string{"csv": string(data)}, nil)
+		return root.postBody("/clients/import", ct, body)
+	}
+	if r := root.uploadCSV("/clients/import", over); r.code != http.StatusBadRequest || !strings.Contains(r.body, refused) || importKey.MatchString(r.body) {
+		t.Errorf("file of %d bytes: %d", len(over), r.code)
+	}
+	if r := paste(over); r.code != http.StatusBadRequest || !strings.Contains(r.body, refused) || importKey.MatchString(r.body) {
+		t.Errorf("pasted text of %d bytes: %d", len(over), r.code)
+	}
+	if r := paste(upTo); r.code != http.StatusOK || !importKey.MatchString(r.body) {
+		t.Errorf("pasted text of %d bytes: %d", len(upTo), r.code)
+	}
+}
+
 // TestClientImportLimits: a client file with more than 2,000 lines is refused before any
 // line is checked; the dry run lists the first 200 lines with problems and counts the
 // others.

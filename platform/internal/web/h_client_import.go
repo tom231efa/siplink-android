@@ -273,18 +273,27 @@ func (s *Server) clientImportDryRun(w http.ResponseWriter, r *http.Request) {
 		d.Error = msg
 		s.render(w, r, http.StatusBadRequest, "client_import", &Page{Title: tr(r).T("clients.import.title"), Nav: "clients", Data: d})
 	}
+	unreadable := tr(r).T("clients.import.unreadable", "mb", maxClientCSV>>20)
 	if err := r.ParseMultipartForm(maxClientUpload); err != nil && !errors.Is(err, http.ErrNotMultipart) {
-		fail(tr(r).T("clients.import.unreadable", "mb", maxClientCSV>>20))
+		fail(unreadable)
 		return
 	}
 	var data []byte
 	if f, _, err := r.FormFile("file"); err == nil {
 		var buf bytes.Buffer
-		io.Copy(&buf, io.LimitReader(f, maxClientCSV))
+		_, err = io.Copy(&buf, io.LimitReader(f, maxClientCSV+1)) // a byte past the limit refuses the file
 		f.Close()
+		if err != nil {
+			fail(unreadable)
+			return
+		}
 		data = buf.Bytes()
 	} else {
 		data = []byte(r.FormValue("csv"))
+	}
+	if len(data) > maxClientCSV { // whole or not at all: the clients past a cut would be missing
+		fail(unreadable)
+		return
 	}
 	text, _, err := books.Decode(data)
 	if err != nil {
