@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"siplink/internal/backup"
+	"siplink/internal/i18n"
 	"siplink/internal/ldapd"
 	"siplink/internal/pki"
 	"siplink/internal/rules"
@@ -62,7 +63,7 @@ func serve() error {
 	}
 	srv.Ext = web.Extensions{Box: e.box, LDAPKey: e.keys.LDAP, CodeKey: e.keys.CodeKey(), Certs: certs}
 	if _, ok := rules.HostedSecurity(e.cfg.LDAPPublicHost, e.cfg.LDAPRequireTLS); !ok {
-		e.log.Warn("hosted directories cannot be handed out", "reason", rules.HostedNeedsName)
+		e.log.Warn("hosted directories cannot be handed out", "reason", i18n.For(i18n.English).Msg(rules.HostedNeedsName))
 	}
 	go purge(ctx, srv, e.log)
 	if removed, err := backup.Clean(backup.Dir(e.cfg.DataDir)); err != nil {
