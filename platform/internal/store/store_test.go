@@ -348,3 +348,64 @@ func TestMigrateProfileServerTimeout(t *testing.T) {
 		t.Errorf("new line: %+v", again)
 	}
 }
+
+// TestMigrateAnonymousBindDN: migration 0014 empties the bind DN of every external
+// directory signed in anonymously (the phone binds by name whenever there is a DN) and
+// gives the templates that use one a new revision, so their phones fetch the change. Other
+// directories and templates stay as they were.
+func TestMigrateAnonymousBindDN(t *testing.T) {
+	ctx := context.Background()
+	old, path := testutil.StoreAt(t, 13)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	external := func(name, dn, mode string) *store.ExternalDirectory {
+		e := &store.ExternalDirectory{Name: name, Host: "ldap.example.com", Port: 389, Security: "START_TLS", BindDN: dn,
+			PasswordMode: mode, BaseDN: "dc=example,dc=com", MaxResults: 50, NameAttributes: "cn", NumberAttributes: "telephoneNumber"}
+		must(old.SaveExternalDirectory(ctx, e, nil))
+		// As saved before 0014: the bind DN kept whatever the password mode.
+		_, err := old.DB.ExecContext(ctx, `UPDATE external_directories SET bind_dn = ? WHERE id = ?`, dn, e.ID)
+		must(err)
+		return e
+	}
+	template := func(name string, e *store.ExternalDirectory) *store.ConfigTemplate {
+		c := &store.ConfigTemplate{Name: name, SettingsJSON: "{}", RefreshMinutes: 60}
+		must(old.CreateConfigTemplate(ctx, c))
+		must(old.SaveDirectory(ctx, &store.Directory{TemplateID: c.ID, Kind: store.KindExternal, ExternalID: &e.ID, Enabled: true,
+			PasswordMode: "none", MaxResults: 50}, 50, nil))
+		c, err := old.ConfigTemplateByID(ctx, c.ID)
+		must(err)
+		return c
+	}
+	anonymous := external("匿名", "cn=reader,dc=example,dc=com", "none")
+	perClient := external("按客户端", "uid=1001,dc=example,dc=com", "client")
+	plain := external("空", "", "none")
+	before := []*store.ConfigTemplate{template("甲", anonymous), template("乙", perClient), template("丙", plain)}
+	must(old.Close())
+
+	st, err := store.Open(ctx, path, testutil.Box(t))
+	must(err)
+	defer st.Close()
+	for _, c := range []struct {
+		e  *store.ExternalDirectory
+		dn string
+	}{{anonymous, ""}, {perClient, perClient.BindDN}, {plain, ""}} {
+		if got, err := st.ExternalDirectoryByID(ctx, c.e.ID); err != nil || got.BindDN != c.dn || got.PasswordMode != c.e.PasswordMode {
+			t.Errorf("%s: bind DN %q, mode %q, %v", c.e.Name, got.BindDN, got.PasswordMode, err)
+		}
+	}
+	for i, b := range before {
+		after, err := st.ConfigTemplateByID(ctx, b.ID)
+		must(err)
+		want := b.Revision
+		if i == 0 {
+			want++ // the template of the anonymous directory
+		}
+		if after.Revision != want {
+			t.Errorf("%s: revision %d → %d, want %d", b.Name, b.Revision, after.Revision, want)
+		}
+	}
+}

@@ -41,7 +41,6 @@
   <section class="card">
     <div class="card-head"><h2>{{t "dirs.external.login"}}</h2></div>
     <div class="card-body form">
-      <div class="field"><span class="label-line"><label for="f-bind">{{t "dirs.external.bind_dn"}}</label>{{tip "f-bind-tip" (t "dirs.external.bind_dn_tip")}}</span><input id="f-bind" aria-describedby="f-bind-tip" name="bindDn" value="{{$e.BindDN}}" class="mono" dir="ltr"></div>
       <div class="grid2">
         <label>{{t "common.password"}}
           <select name="passwordMode">
@@ -52,6 +51,7 @@
         </label>
         {{if $d.HasPass}}<div class="field shared-password"><span class="label-line"><label for="f-pass">{{t "dirs.external.shared_password"}}</label>{{tip "f-pass-tip" (t "dirs.external.password_keep_tip")}}</span><input id="f-pass" aria-describedby="f-pass-tip" type="password" name="password" autocomplete="new-password" placeholder="{{t "common.set"}}"></div>{{else}}<label class="shared-password">{{t "dirs.external.shared_password"}}<input type="password" name="password" autocomplete="new-password"></label>{{end}}
       </div>
+      <label class="bind-dn">{{t "dirs.external.bind_dn"}}<input name="bindDn" value="{{$e.BindDN}}" class="mono" dir="ltr"></label>
     </div>
   </section>
   <section class="card">

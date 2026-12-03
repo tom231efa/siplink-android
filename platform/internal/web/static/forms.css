@@ -159,6 +159,8 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 
 /* A shared password (external directory, hosted book use) shows only while the template-wide mode is chosen. */
 .form:not(:has(select[name="passwordMode"] option[value="template"]:checked)) .shared-password { display: none; }
+/* An anonymous external directory has no bind DN (it is not kept). */
+.form:has(select[name="passwordMode"] option[value="none"]:checked) .bind-dn { display: none; }
 
 /* form dialogs (app.js): the backup download, the dialogs of groups and tags */
 .form-dialog { width: min(440px, calc(100vw - 32px)); }

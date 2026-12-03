@@ -91,7 +91,6 @@
   "dirs.external.base_dn": "Base DN",
   "dirs.external.login": "Inicio de sesión",
   "dirs.external.bind_dn": "Bind DN",
-  "dirs.external.bind_dn_tip": "Dejar vacío para acceso anónimo",
   "dirs.external.password_none": "Anónimo",
   "dirs.external.password_template": "Común",
   "dirs.external.password_client": "Por cliente",

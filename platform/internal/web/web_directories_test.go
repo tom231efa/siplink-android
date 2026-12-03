@@ -335,3 +335,45 @@ func TestReportedVersion(t *testing.T) {
 		t.Error("client list: version")
 	}
 }
+
+// TestAnonymousDirectoryHasNoBindDN: an external directory signed in anonymously keeps no
+// bind DN, created so or switched from another password mode: the phone binds by name
+// whenever the document has a DN, which with no password is no anonymous sign-in.
+func TestAnonymousDirectoryHasNoBindDN(t *testing.T) {
+	h := newHarness(t)
+	east := h.region("华东")
+	f := h.fixture("标准", nil)
+	root, _ := h.loggedIn("root", store.RoleSuper)
+	ctx := t.Context()
+
+	id := created(t, root.post("/directories", externalValues("公共目录", "0")), "/directories/")
+	if e, _ := h.st.ExternalDirectoryByID(ctx, id); e == nil || e.BindDN != "" {
+		t.Errorf("created anonymous: %+v", e)
+	}
+
+	// The fixture's directory, per client so far, used by a bound client.
+	_, token := newClient(t, root, f, "前台", east, "1001")
+	code, body, _ := h.deviceCall("/p/"+token, "", "")
+	if code != http.StatusOK {
+		t.Fatalf("enroll: %d", code)
+	}
+	doc := decode(t, body)
+	ext := *f.dir.ExternalID
+	created(t, root.post("/directories/"+itoa(ext), externalValues("公司-标准", "0")), "/directories/"+itoa(ext))
+	if e, _ := h.st.ExternalDirectoryByID(ctx, ext); e == nil || e.BindDN != "" || e.PasswordMode != "none" {
+		t.Errorf("switched to anonymous: %+v", e)
+	}
+	// The form shows none, and hides the field while 匿名 is chosen (forms.css, .bind-dn).
+	if r := root.get("/directories/" + itoa(ext)); strings.Contains(r.body, "cn=reader") || !strings.Contains(r.body, `<label class="bind-dn">`) {
+		t.Error("the form shows a bind DN")
+	}
+	code, body, _ = h.deviceCall("/api/device/v1/sync", doc.DeviceKey, doc.Version)
+	if code != http.StatusOK {
+		t.Fatalf("sync after the change: %d", code)
+	}
+	for _, d := range decode(t, body).Directories {
+		if d.Name == "公司" && (d.BindDn != "" || d.Password != "") {
+			t.Errorf("document: bind DN %q, password set %v", d.BindDn, d.Password != "")
+		}
+	}
+}

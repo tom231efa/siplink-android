@@ -165,13 +165,13 @@ The "Directories" page manages both kinds of directory in one list, searchable b
 
 The kind is chosen in "New directory" and cannot be changed later. Password modes of an external directory:
 
-- **Anonymous**: no sign-in.
+- **Anonymous**: no sign-in; the sign-in name (Bind DN) is not kept, and the field is hidden while this mode is chosen.
 - **Shared**: the password is stored on the platform (encrypted) and is the same for every client; it is not shown again after saving, and leaving it empty keeps it unchanged.
 - **Per client**: entered client by client on the client page or in the client CSV import.
 
 In the "Directories" part of a configuration template, "Add directory" picks a global directory or one of the template's region, and sets the name shown on the phone (empty = the directory's name), the line, lookup for incoming / outgoing calls and whether it is enabled; internal directories also have max results and credentials (automatic or an LDAP account). Once chosen, the directory cannot be swapped for another; to change it, remove it and add the other one. Changes to an external directory reach the configuration templates that use it at the clients' next sync. A directory used by a configuration template cannot be deleted; the page lists the templates that use it.
 
-Upgrade note: external LDAP entered directly in configuration templates in older versions becomes external directories after the upgrade (entries in the same region with identical connection details and passwords are merged into one; on a name clash a suffix such as `（2）` is added); the configuration the phones receive does not change. If a template stored an external LDAP password, the upgrade needs the original key file; otherwise the database is not upgraded and the platform does not start.
+Upgrade note: external LDAP entered directly in configuration templates in older versions becomes external directories after the upgrade (entries in the same region with identical connection details and passwords are merged into one; on a name clash a suffix such as `（2）` is added); the configuration the phones receive does not change. If a template stored an external LDAP password, the upgrade needs the original key file; otherwise the database is not upgraded and the platform does not start. Anonymous external directories that earlier versions saved with a sign-in name lose it at the upgrade (phones signed in with that name and no password); their clients get the change at the next sync.
 
 ## Groups and tags
 

@@ -108,7 +108,7 @@ every change and feed the document version.
 | `config_templates` | `region_id` NULL=global, `name`, `note`, `settings_json`, `codecs_json`, `ca_pems` (text, PEM bundle), `config_password_hash` (SHA-256 hex or ''), `refresh_minutes`, `revision` | UNIQUE(`region_id`,`name`) |
 | `account_profiles` | `config_template_id`, `position`, `name` (≤30, unique per template, case-insensitive), `domain`, `port` (text), `server`, `backup_server`, `server_timeout_ms` (0 = off, else 200–10000; migration 0013), `dns_server`, `transport` (`UDP`/`TCP`/`TLS`), `expires`, `subscribe_mwi`, `enabled`, `is_default` | ≤100 per template |
 | `template_directories` | `config_template_id`, `position`, `kind` (`external`/`hosted`), `book_id` NULL (hosted), `external_id` NULL (external, migration 0008), `name` ('' = the directory's name), `enabled`, `password_mode` (`none`/`template`/`client`) and `password_enc` NULL (hosted bound by hand only), `line_profile_id` NULL, `ldap_account_id` NULL (hosted only, migration 0006), `lookup_incoming`, `lookup_outgoing`, `max_results` (hosted only) | ≤50 per template; the connection columns it had up to schema 7 moved to `external_directories` (migrations 0008/0009, §2.5); a trigger refuses an `external` row without `external_id` and a `hosted` row without `book_id` |
-| `external_directories` | `region_id` NULL, `name` (≤40, unique per region case-insensitive), `note`, `host`, `port`, `security` (`NONE`/`START_TLS`), `bind_dn`, `password_mode` (`none`/`template`/`client`), `password_enc` NULL, `base_dn`, `max_results`, `name_attributes`, `number_attributes`, `name_filter`, `number_filter` | 0008; `password_mode=template` = one password kept by the platform for every client (the word is historic: it was kept in the template) |
+| `external_directories` | `region_id` NULL, `name` (≤40, unique per region case-insensitive), `note`, `host`, `port`, `security` (`NONE`/`START_TLS`), `bind_dn` (`''` with `password_mode=none`, migration 0014), `password_mode` (`none`/`template`/`client`), `password_enc` NULL, `base_dn`, `max_results`, `name_attributes`, `number_attributes`, `name_filter`, `number_filter` | 0008; `password_mode=template` = one password kept by the platform for every client (the word is historic: it was kept in the template) |
 | `key_templates` | `region_id` NULL, `name`, `note`, `revision` | UNIQUE(`region_id`,`name`) |
 | `template_keys` | `key_template_id`, `position`, `label`, `number`, `action`, `category`, `line`, `icon` | ≤2000 per template |
 | `client_templates` | `region_id` NULL, `name`, `note`, `config_template_id`, `key_template_id` NULL | UNIQUE(`region_id`,`name`) |
@@ -553,7 +553,7 @@ to (`external_directories`).
 | `host` | entry | `SIPLINK_LDAP_PUBLIC_HOST` | `host` |
 | `port` | entry | `SIPLINK_LDAP_PUBLIC_PORT` (default 389) | `port` |
 | `security` | entry, `NONE` / `START_TLS`; the form starts with `START_TLS` | `START_TLS` by default (there is always a certificate, §4.8); see the note on literal addresses below | `security` (`enum LdapSecurity`) |
-| `bindDn` | entry | `uid={client public_id},ou=clients,{suffix}` | `bindDn` |
+| `bindDn` | entry; `""` with `password_mode=none` | `uid={client public_id},ou=clients,{suffix}` | `bindDn` |
 | `password` | entry's `password_mode`: `template` → the entry's; `client` → the client's for this use; `none` → `""` | derived per client (§4.3) | `password` |
 | `baseDn` | entry | `ou={book slug},ou=books,{suffix}` | `baseDn` |
 | `line` | account key of the use's `line_profile_id`, or `""` | same | `line` (loader maps account key → local account id) |
@@ -593,7 +593,10 @@ The LDAP bind password of an **external** directory (set on its entry):
 - `password_mode=client` (按客户端设置, when the bind DN is per person): entered per client and
   per use on the client page or in the client CSV import; a client without it gets the
   directory with an empty password and a warning on the client page;
-- `password_mode=none`: anonymous bind (bind DN empty).
+- `password_mode=none`: anonymous bind (bind DN empty). The app binds by name whenever the bind DN is
+  not empty, so saving the entry in this mode drops its bind DN and the form hides the field;
+  migration 0014 emptied the ones saved before and gave the templates that use them a new
+  revision, so their phones fetch the change.
 Hosted books never need a password from anyone: each client gets its own derived LDAP
 credentials automatically (§4.3).
 
@@ -1746,6 +1749,8 @@ docker build -t ghcr.io/tom231efa/siplink:dev .
   used outside a region administrator's regions, a refused bulk addition writing nothing.
 - `store` migration 0013: a line stored at schema 12 reads a fast server timeout of 0 with its
   other fields and the template's revision unchanged, and keeps one saved afterwards.
+- `store` migration 0014: an anonymous external directory stored at schema 13 with a bind DN loses
+  it and only the template that uses it gets a new revision; a per-client one keeps its DN.
   `BenchmarkClientList`: a page of 5,000 clients with 100 groups and 200 tags, unfiltered and
   filtered.
 

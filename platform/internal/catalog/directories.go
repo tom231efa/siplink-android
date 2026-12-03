@@ -91,12 +91,16 @@ func HostedAccountProblem(d *store.Directory, book *store.Book, a *store.LDAPAcc
 	return nil
 }
 
-// NormalizeExternal applies LdapRules.normalize to an external directory.
+// NormalizeExternal applies LdapRules.normalize to an external directory. An anonymous
+// one has no bind DN: the phone binds by name whenever there is one (design §3.5.5).
 func NormalizeExternal(e *store.ExternalDirectory) {
 	e.Note = strings.TrimSpace(e.Note)
 	l := rules.NormalizeLdap(ExternalLdap(e, ""))
 	e.Name, e.Host, e.Port, e.BindDN, e.BaseDN = l.Name, l.Host, l.Port, l.BindDn, l.BaseDn
 	e.NameAttributes, e.NumberAttributes, e.NameFilter, e.NumberFilter = l.NameAttributes, l.NumberAttributes, l.NameFilter, l.NumberFilter
+	if e.PasswordMode == PasswordNone {
+		e.BindDN = ""
+	}
 }
 
 // ExternalProblems checks a normalized external directory with LdapRules.validate; its

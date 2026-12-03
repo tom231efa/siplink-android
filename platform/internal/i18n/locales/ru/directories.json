@@ -91,7 +91,6 @@
   "dirs.external.base_dn": "Base DN",
   "dirs.external.login": "Вход",
   "dirs.external.bind_dn": "Bind DN",
-  "dirs.external.bind_dn_tip": "Оставьте пустым для анонимного доступа",
   "dirs.external.password_none": "Анонимно",
   "dirs.external.password_template": "Общий",
   "dirs.external.password_client": "Для каждого клиента",

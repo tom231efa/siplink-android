@@ -91,7 +91,6 @@
   "dirs.external.base_dn": "Base DN",
   "dirs.external.login": "ログイン",
   "dirs.external.bind_dn": "Bind DN",
-  "dirs.external.bind_dn_tip": "空欄の場合は匿名",
   "dirs.external.password_none": "匿名",
   "dirs.external.password_template": "一括設定",
   "dirs.external.password_client": "クライアントごとに設定",

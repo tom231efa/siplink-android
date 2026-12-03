@@ -91,7 +91,6 @@
   "dirs.external.base_dn": "Base DN",
   "dirs.external.login": "تسجيل الدخول",
   "dirs.external.bind_dn": "Bind DN",
-  "dirs.external.bind_dn_tip": "اتركه فارغًا للوصول المجهول",
   "dirs.external.password_none": "مجهول",
   "dirs.external.password_template": "مشتركة",
   "dirs.external.password_client": "لكل عميل",
