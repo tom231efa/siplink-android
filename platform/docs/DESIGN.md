@@ -363,7 +363,10 @@ document always describes the whole handed-out configuration.
 first compares a "revision key" (template revisions + client revision + book revisions of the
 hosted books it refers to + `ldap_generation` + server settings that appear in the document); the
 full hash is computed only when that key changed since the last document sent to this client
-(`client_reports.sent_version` plus a cached revision key).
+(`client_reports.sent_version` plus a cached revision key). The key is read before anything the
+document is built from, the client row included, so a document is never older than the key it is
+cached with: an edit in between costs one more build at the next sync, instead of the old document
+answered with 204 until the next edit.
 
 Versions of the app: the platform sends one document to every app version and has no
 per-version branch anywhere. The app ignores fields it does not know and takes its own default

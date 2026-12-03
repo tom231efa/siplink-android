@@ -183,11 +183,18 @@ type built struct {
 	revKey   string
 }
 
-// buildDocument assembles and validates the current document of a client.
+// buildDocument assembles and validates the current document of a client. Only the
+// client's id counts: the revision key is read first and the client again after it, so
+// the document is never older than its key. An edit in between makes the document newer
+// than the key, and the next sync builds it once more; the other way round, the old
+// content would be remembered under the new key and every sync would answer 204 with it.
 func (s *Server) buildDocument(r *http.Request, c *store.Client) (*built, error) {
 	p := s.platform(r)
 	key, err := s.St.RevisionKey(r.Context(), c.ID)
 	if err != nil {
+		return nil, err
+	}
+	if c, err = s.St.ClientByID(r.Context(), c.ID); err != nil {
 		return nil, err
 	}
 	in, err := catalog.Assemble(r.Context(), s.St, p, c)
