@@ -27,18 +27,63 @@ type File struct {
 	ModTime time.Time
 }
 
-// To writes a consistent copy of the database to path, which must not exist yet.
+// partial starts the name of a copy while it is written, beside the file it becomes: List
+// and Open see only names that start with prefix, and Clean removes what a process that
+// ended while writing left behind (with the journal SQLite keeps next to it).
+const partial = ".partial-"
+
+// To writes a consistent copy of the database to path, which must not exist yet. The copy
+// is written under a temporary name in the same directory and renamed to path once
+// complete, so path never names part of a copy; when the copy fails or ctx ends, the
+// temporary file goes.
 func To(ctx context.Context, db *sql.DB, path string) error {
 	if _, err := os.Stat(path); err == nil {
 		return fmt.Errorf("%s already exists", path)
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	if _, err := db.ExecContext(ctx, `VACUUM INTO ?`, path); err != nil {
+	// An empty file only the owner may read, which VACUUM INTO accepts as its target.
+	f, err := os.CreateTemp(dir, partial+filepath.Base(path)+"-*")
+	if err != nil {
 		return err
 	}
-	return os.Chmod(path, 0o600)
+	tmp := f.Name()
+	if err = f.Close(); err == nil {
+		if _, err = db.ExecContext(ctx, `VACUUM INTO ?`, tmp); err == nil {
+			err = os.Rename(tmp, path)
+		}
+	}
+	if err != nil {
+		os.Remove(tmp)
+		os.Remove(tmp + "-journal")
+	}
+	return err
+}
+
+// Clean removes from dir the partial copies of backups whose process ended while they
+// were written, and returns their names. The platform calls it when it starts, before
+// any backup of its own can be under way.
+func Clean(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var removed []string
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasPrefix(e.Name(), partial) {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, e.Name())); err != nil {
+			return removed, err
+		}
+		removed = append(removed, e.Name())
+	}
+	return removed, nil
 }
 
 // Now writes a backup into dir named after the local date (and time when a file of

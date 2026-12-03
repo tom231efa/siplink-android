@@ -65,6 +65,11 @@ func serve() error {
 		e.log.Warn("hosted directories cannot be handed out", "reason", rules.HostedNeedsName)
 	}
 	go purge(ctx, srv, e.log)
+	if removed, err := backup.Clean(backup.Dir(e.cfg.DataDir)); err != nil {
+		e.log.Error("partial backups not removed", "err", err)
+	} else if len(removed) > 0 {
+		e.log.Info("partial backups removed", "files", removed)
+	}
 	go backup.Daily(ctx, e.st.DB, backup.Dir(e.cfg.DataDir), e.cfg.BackupTime, e.cfg.BackupKeep, e.log, func(name string, err error) {
 		entry := &store.AuditEntry{AdminName: "system", Action: "backup.create", ObjectType: "backup", ObjectName: name}
 		if err != nil {

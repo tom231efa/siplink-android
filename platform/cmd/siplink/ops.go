@@ -8,7 +8,10 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"siplink/internal/backup"
@@ -18,12 +21,14 @@ import (
 	"siplink/internal/store"
 )
 
-// backupCommand writes a copy of the database to a path ("siplink backup {path}").
+// backupCommand writes a copy of the database to a path ("siplink backup {path}"). An
+// interrupt ends the copy and removes what was written of it.
 func backupCommand(args []string, out io.Writer) error {
 	if len(args) != 1 {
 		return i18n.E("cli.backup.usage")
 	}
-	ctx := context.Background()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	e, err := open(ctx)
 	if err != nil {
 		return err

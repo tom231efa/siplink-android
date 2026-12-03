@@ -228,6 +228,7 @@ docker compose exec siplink rm /tmp/key.pem /tmp/chain.pem
 
 - 每天 `SIPLINK_BACKUP_TIME`（容器时区）自动备份到 `/data/backups/siplink-{日期}.db`（在卷 `data` 里），保留 `SIPLINK_BACKUP_KEEP` 份。「系统」页面可以「立即备份」。
 - 命令行：`docker compose exec siplink siplink backup /data/backups/{文件名}.db`。把备份从卷里复制出来：`docker compose cp siplink:/data/backups/{文件名}.db .`
+- 备份先以临时文件名（`.partial-…`）写在目标旁边，写完才改为正式文件名。失败或被中断（包括在命令行按 Ctrl+C）的备份不留下文件；容器停止时留在 `/data/backups` 里的临时文件在下次启动时删除。
 - 恢复：停止平台，把备份文件放到 `/data/siplink.db` 的位置（删除旧的 `siplink.db-wal`、`siplink.db-shm`），用**同一个密钥文件**启动，命令见[下文](#下载备份)。没有原密钥文件时，加密的密码不可用，两步验证的恢复码和邮箱验证码也无法验证（需 `reset-2fa`）。
 - 密钥文件不在备份里，见本文第一段。
 

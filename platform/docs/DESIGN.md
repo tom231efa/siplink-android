@@ -1232,7 +1232,11 @@ tags changed (§2.6).
 
 Backups: daily at `SIPLINK_BACKUP_TIME` (default 03:30 local) `VACUUM INTO
 {data}/backups/siplink-{date}.db`, keep `SIPLINK_BACKUP_KEEP` (default 14); "立即备份" on the
-system page; CLI `siplink backup {path}`. Restore = stop, copy file, start. The key file
+system page; CLI `siplink backup {path}`. Each copy goes to an empty file `.partial-{name}-{random}`
+(mode 0600) beside its target and is renamed to the target once complete, so the listing and a
+named file only ever hold whole backups; a copy that fails or is cancelled (the CLI cancels on
+SIGINT and SIGTERM) is removed, and `serve` removes what a stopped process left in
+`{data}/backups` before any backup of its own starts. Restore = stop, copy file, start. The key file
 must be backed up separately and kept elsewhere; the README says so in the first paragraph.
 
 Download (owner's request of 2026-11-18: "备份可以在web下载，下载的时候可以选择是不是需要加密"):

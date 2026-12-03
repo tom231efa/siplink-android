@@ -228,6 +228,7 @@ Super administrators configure SMTP on the "Mail" page: server, port, encryption
 
 - Every day at `SIPLINK_BACKUP_TIME` (container time zone), an automatic backup is written to `/data/backups/siplink-{date}.db` (in the volume `data`), keeping `SIPLINK_BACKUP_KEEP` copies. The "System" page has "Back up now".
 - Command line: `docker compose exec siplink siplink backup /data/backups/{file-name}.db`. To copy a backup out of the volume: `docker compose cp siplink:/data/backups/{file-name}.db .`
+- A backup is first written under a temporary name (`.partial-…`) beside its target and gets its name only when complete. A backup that fails or is interrupted (Ctrl+C on the command line too) leaves no file; temporary files that a stopped container left in `/data/backups` are removed at the next start.
 - Restore: stop the platform, put the backup file in the place of `/data/siplink.db` (deleting the old `siplink.db-wal` and `siplink.db-shm`), and start with **the same key file**; the commands are [below](#downloading-backups). Without the original key file, the encrypted passwords cannot be used, and recovery codes and e-mail codes for two-step verification cannot be verified either (`reset-2fa` is needed).
 - The key file is not in the backups, see the first part of this page.
 
