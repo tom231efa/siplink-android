@@ -152,6 +152,8 @@ The LDAP library on the phone can verify server certificates only by **domain na
 | IP address | `true` (default) | Cannot be added to configuration templates; the page and the start-up log give the reason |
 | IP address | `false` | Provisioned unencrypted; the configuration template page marks them "Unencrypted" |
 
+If the address changes from a domain name to an IP address while TLS is required and configuration templates already contain hosted directories, those directories are never provisioned unencrypted: the configuration of their clients fails validation and is not provisioned (the client page names the directory), bound phones keep their last valid configuration, and new phones cannot be bound, until the directory is removed from the template or one of the other rows of the table applies.
+
 For encrypted hosted directories, give the platform a DNS name and set `SIPLINK_LDAP_PUBLIC_HOST`. External LDAP directories are not limited by this, but they follow the same phone rule: StartTLS needs a domain name.
 
 ## Directories

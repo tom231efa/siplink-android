@@ -109,11 +109,19 @@ func Assemble(ctx context.Context, st *store.Store, p Platform, c *store.Client)
 			if err != nil {
 				return in, err
 			}
-			if d.LDAPAccountID == nil {
-				bindDN := "uid=" + c.PublicID + ",ou=clients," + p.Hosted.Suffix
-				l = p.Hosted.HostedLdap(d, b, bindDN, secret.LDAPPassword(p.LDAPKey, c.PublicID, c.LDAPGeneration))
-			} else if l, err = hostedByAccount(ctx, st, p, c, cfg, d, b, clientPass, &in); err != nil {
-				return in, err
+			bindDN, password := "uid="+c.PublicID+",ou=clients,"+p.Hosted.Suffix, secret.LDAPPassword(p.LDAPKey, c.PublicID, c.LDAPGeneration)
+			if d.LDAPAccountID != nil {
+				if bindDN, password, err = serviceAccount(ctx, st, p, c, cfg, d, b, clientPass, &in); err != nil {
+					return in, err
+				}
+			}
+			var ok bool
+			if l, ok = p.Hosted.HostedLdap(d, b, bindDN, password); !ok {
+				// The template got the book while the LDAP host was a name. Without the TLS
+				// that is required there is no directory, and the problem keeps the document
+				// from being sent.
+				in.Problems = append(in.Problems, provision.DirectoryProblem(HostedName(d, b), rules.HostedNeedsName))
+				continue
 			}
 		} else {
 			if d.External == nil {
@@ -148,29 +156,25 @@ func Assemble(ctx context.Context, st *store.Store, p Platform, c *store.Client)
 	return in, nil
 }
 
-// hostedByAccount is a hosted book bound by hand with a service account. What no
-// longer holds since the template was saved (account disabled, grant withdrawn,
-// password reset) becomes a problem of the document instead of a silent failure.
-func hostedByAccount(ctx context.Context, st *store.Store, p Platform, c *store.Client, cfg *store.ConfigTemplate,
-	d *store.Directory, b *store.Book, clientPass map[int64]string, in *provision.Input) (rules.LdapDirectory, error) {
+// serviceAccount gives the bind DN and password of a hosted book bound by hand with a
+// service account. What no longer holds since the template was saved (account disabled,
+// grant withdrawn, password reset) becomes a problem of the document instead of a silent
+// failure.
+func serviceAccount(ctx context.Context, st *store.Store, p Platform, c *store.Client, cfg *store.ConfigTemplate,
+	d *store.Directory, b *store.Book, clientPass map[int64]string, in *provision.Input) (bindDN, password string, err error) {
 	a, err := st.LDAPAccountByID(ctx, *d.LDAPAccountID)
 	if err != nil {
-		return rules.LdapDirectory{}, err
+		return "", "", err
 	}
-	password, err := directoryPassword(p.Box, c.ID, d, clientPass)
-	if err != nil {
-		return rules.LdapDirectory{}, err
-	}
-	name := d.Name
-	if name == "" {
-		name = b.Name
+	if password, err = directoryPassword(p.Box, c.ID, d, clientPass); err != nil {
+		return "", "", err
 	}
 	if err := HostedAccountProblem(d, b, a, cfg.RegionID); err != nil {
-		in.Problems = append(in.Problems, provision.DirectoryProblem(name, i18n.MsgOf(err)))
+		in.Problems = append(in.Problems, provision.DirectoryProblem(HostedName(d, b), i18n.MsgOf(err)))
 	} else if password != "" && secret.HashHex(password) != a.PasswordHash {
-		in.Problems = append(in.Problems, provision.DirectoryProblem(name, i18n.M("catalog.hosted.password_mismatch", "account", a.Name)))
+		in.Problems = append(in.Problems, provision.DirectoryProblem(HostedName(d, b), i18n.M("catalog.hosted.password_mismatch", "account", a.Name)))
 	}
-	return p.Hosted.HostedLdap(d, b, AccountBindDN(a.Name, p.Hosted.Suffix), password), nil
+	return AccountBindDN(a.Name, p.Hosted.Suffix), password, nil
 }
 
 // directoryPassword opens the password a use of a directory binds with: the one kept for

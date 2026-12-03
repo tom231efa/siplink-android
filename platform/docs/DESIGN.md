@@ -565,7 +565,10 @@ name, not an address (`STARTTLS_NEEDS_HOST_NAME`), password needs a bind DN, bas
 filters contain `%`. The connection is checked when the entry is saved (its own name ≤40 and
 required); the names shown on the phone are checked unique case-insensitive within the template
 when a use is saved. The platform refuses to save a hosted directory with `START_TLS` while
-`SIPLINK_LDAP_PUBLIC_HOST` is an IP address and says why. A change of an entry bumps the
+`SIPLINK_LDAP_PUBLIC_HOST` is an IP address and says why. A template that already has one when
+the host becomes an address (TLS required) never gets it as `NONE`: the document has no such
+directory and the same reason as a problem, so it does not validate and is not sent (§3.5.8
+step 5). A change of an entry bumps the
 revision of every configuration template that uses it, so phones get it at their next sync.
 
 Adding a directory to a template = choosing one of the address books and external directories

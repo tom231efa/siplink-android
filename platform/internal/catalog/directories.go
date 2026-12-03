@@ -47,17 +47,26 @@ func LdapOf(d *store.Directory, password string) rules.LdapDirectory {
 	return l
 }
 
-// HostedLdap is the directory a phone gets for a hosted book (§3.5.5, derived values).
-func (h Hosted) HostedLdap(d *store.Directory, b *store.Book, bindDN, password string) rules.LdapDirectory {
-	sec, _ := h.Security()
-	name := d.Name
-	if name == "" {
-		name = b.Name
+// HostedName is the name a phone shows for a hosted book: the use's, else the book's.
+func HostedName(d *store.Directory, b *store.Book) string {
+	if d.Name != "" {
+		return d.Name
 	}
-	return rules.LdapDirectory{Name: name, Enabled: d.Enabled, Host: h.Host, Port: h.Port, Security: sec, BindDn: bindDN,
+	return b.Name
+}
+
+// HostedLdap is the directory a phone gets for a hosted book (§3.5.5, derived values).
+// ok is false when no hosted directory can be offered (rules.HostedSecurity); there is no
+// directory then, never one without the TLS that is required.
+func (h Hosted) HostedLdap(d *store.Directory, b *store.Book, bindDN, password string) (l rules.LdapDirectory, ok bool) {
+	sec, ok := h.Security()
+	if !ok {
+		return rules.LdapDirectory{}, false
+	}
+	return rules.LdapDirectory{Name: HostedName(d, b), Enabled: d.Enabled, Host: h.Host, Port: h.Port, Security: sec, BindDn: bindDN,
 		Password: password, BaseDn: books.BookDN(b.Slug, h.Suffix), LookupIncoming: d.LookupIncoming,
 		LookupOutgoing: d.LookupOutgoing, MaxResults: d.MaxResults, NameAttributes: "cn",
-		NumberAttributes: "telephoneNumber mobile"}
+		NumberAttributes: "telephoneNumber mobile"}, true
 }
 
 // AccountBindDN is the DN a service account binds with (design §4.2).
@@ -137,10 +146,11 @@ func DirectoryProblems(d *store.Directory, others []*store.Directory, book *stor
 		if book == nil {
 			return append(out, i18n.M("catalog.pick_directory"))
 		}
-		if _, ok := h.Security(); !ok {
+		l, ok := h.HostedLdap(d, book, "uid=x", "x")
+		if !ok {
 			return append(out, rules.HostedNeedsName)
 		}
-		for _, e := range rules.ValidateLdap(h.HostedLdap(d, book, "uid=x", "x"), taken, isNew) {
+		for _, e := range rules.ValidateLdap(l, taken, isNew) {
 			out = append(out, e.Msg())
 		}
 	case store.KindExternal:
