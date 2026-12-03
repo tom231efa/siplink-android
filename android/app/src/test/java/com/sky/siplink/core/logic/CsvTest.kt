@@ -30,6 +30,14 @@ class CsvTest {
     }
 
     @Test
+    fun `a line whose first field starts with a hash is not read back as a comment`() {
+        val fields = listOf("#前台", "#9", "x")
+        val line = Csv.join(fields)
+        assertEquals("\"#前台\",#9,x", line)
+        assertEquals(listOf(fields), Csv.rows(line + "\n").map { it.second }.toList())
+    }
+
+    @Test
     fun `rows skip blank lines comments and a byte order mark and keep line numbers`() {
         val rows = Csv.rows("\uFEFFa,b\n\n# comment\n  c,d  \n\"open").toList()
         assertEquals(listOf(1, 4, 5), rows.map { it.first })

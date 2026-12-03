@@ -215,6 +215,14 @@ class ShortcutRulesTest {
     }
 
     @Test
+    fun `a key whose name starts with a hash survives writing and reading`() {
+        val keys = listOf(key(label = "#前台", id = 1), key(label = "# 9 开门", id = 2), key(label = "后门", id = 3)).map(ShortcutRules::normalize)
+        val parsed = ShortcutRules.decode(ShortcutRules.encode(keys), reserved = zhReserved)
+        assertTrue(parsed.errors.toString(), parsed.errors.isEmpty())
+        assertEquals(keys, parsed.shortcuts)
+    }
+
+    @Test
     fun `a line matters only when the key calls out by itself`() {
         val speed = key()
         assertTrue(ShortcutRules.placesCall(speed, inCall = false, serverDnd = false))

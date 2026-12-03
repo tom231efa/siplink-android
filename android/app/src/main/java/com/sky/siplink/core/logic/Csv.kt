@@ -53,9 +53,12 @@ object Csv {
         return fields
     }
 
-    /** The opposite of [split]: quotes a field when it holds a comma, a quote or outer spaces. */
-    fun join(fields: List<String>): String = fields.joinToString(",") { field ->
-        val quote = field.any { it == ',' || it == '"' } || field != field.trim()
+    /**
+     * The opposite of [split]: quotes a field when it holds a comma, a quote or outer spaces, and
+     * the first one when it starts with `#`, which [rows] would otherwise take for a comment.
+     */
+    fun join(fields: List<String>): String = fields.withIndex().joinToString(",") { (index, field) ->
+        val quote = field.any { it == ',' || it == '"' } || field != field.trim() || (index == 0 && field.startsWith("#"))
         if (quote) "\"" + field.replace("\"", "\"\"") + "\"" else field
     }
 }
