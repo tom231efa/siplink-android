@@ -8,32 +8,32 @@
 
 ## 先决条件
 
-- 一台装有 Docker 与 Compose 插件（`docker compose`）的 Linux 主机。主机上的 TCP 端口 `443`（HTTPS：网页控制台、绑定与同步）和 `389`（LDAP，托管通讯录用）不能被占用；手机要能访问到 `443`，使用托管通讯录时还要能访问到 `389`。
+- 一台装有 Docker 与 Compose 插件（`docker compose`）的 Linux 主机。
 - 手机能访问到的域名或 IP 地址。只有 IP 地址也能绑定和同步；托管通讯录（默认要求 TLS）和通行密钥需要域名，见[托管通讯录与 LDAP 地址](platform.md#托管通讯录与-ldap-地址)和[两步验证](platform.md#两步验证)。
+- 主机上的 TCP 端口 `443`（HTTPS：网页控制台、绑定与同步）和 `389`（LDAP，托管通讯录用）没有被占用。手机要能访问到 `443`，使用托管通讯录时还要能访问到 `389`。
 
 ## 部署
 
-改好前两行的两个值，然后整段运行：
-
 ```sh
-PLATFORM_HOST={平台域名}
-KEY_FILE={密钥文件路径}
-
-mkdir -p siplink/data && cd siplink
+mkdir -p siplink && cd siplink
 curl -fLO https://raw.githubusercontent.com/tom231efa/siplink-android/dev/platform/compose.yaml
-[ -e "$KEY_FILE" ] || head -c 64 /dev/urandom > "$KEY_FILE"
-chmod 400 "$KEY_FILE"
-sudo chown 10001:10001 data "$KEY_FILE"
-printf 'SIPLINK_PUBLIC_URL=https://%s\nSIPLINK_KEY_PATH=%s\n' "$PLATFORM_HOST" "$KEY_FILE" > .env
+echo 'SIPLINK_PUBLIC_URL=https://{平台域名}' > .env
 docker compose up -d
 ```
 
 - `{平台域名}`：手机能访问到的域名或 IP 地址。
-- `{密钥文件路径}`：密钥文件的绝对路径，放在 `siplink` 目录之外，例如 `"$HOME/siplink-key"`。
 
-这段命令新建目录 `siplink`，把 [`platform/compose.yaml`](../../platform/compose.yaml) 下载到其中，生成 64 字节的密钥文件（已有的不会被覆盖），把数据目录和密钥文件交给容器内的用户（uid `10001`），写好 `.env` 并启动平台。
+不需要做别的准备：平台把数据放在 Docker 卷里，密钥文件在第一次启动时自己生成。
 
-**现在就备份密钥文件。** 数据库里的密码和内置 CA 的私钥都用它加密，数据库备份里不含它：没有密钥文件，备份无法使用。副本要与服务器和数据库备份分开存放。
+主机上的 443 或 389 端口已被占用时，在 `.env` 里再加一行 `SIPLINK_HTTPS_PORT={HTTPS 端口}` 或 `SIPLINK_LDAP_PORT={LDAP 端口}`；HTTPS 换了端口，地址里也要写上：`SIPLINK_PUBLIC_URL=https://{平台域名}:{HTTPS 端口}`。
+
+**现在就备份密钥文件：**
+
+```sh
+docker compose cp siplink:/key/siplink-key {密钥备份路径}
+```
+
+数据库里的密码和内置 CA 的私钥都用密钥文件加密，数据库备份里不含它：没有密钥文件，备份无法使用。副本要与服务器和数据库备份分开存放。
 
 ## 创建第一个管理员并登录
 

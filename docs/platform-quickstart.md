@@ -8,32 +8,32 @@ The shortest path from a Linux host with Docker to the first SipLink phone bound
 
 ## Prerequisites
 
-- A Linux host with Docker and the Compose plugin (`docker compose`). TCP ports `443` (HTTPS: web console, binding and sync) and `389` (LDAP, for hosted directories) must be free on the host; the phones must reach `443`, and `389` when hosted directories are used.
+- A Linux host with Docker and the Compose plugin (`docker compose`).
 - A domain name or an IP address the phones can reach. An IP address is enough for binding and sync; hosted directories (with TLS required, the default) and passkeys need a domain name, see [Hosted directories and the LDAP address](platform.md#hosted-directories-and-the-ldap-address) and [Two-step verification](platform.md#two-step-verification).
+- TCP ports `443` (HTTPS: web console, binding and sync) and `389` (LDAP, for hosted directories) free on the host. The phones must reach `443`, and `389` when hosted directories are used.
 
 ## Deploy
 
-Set the two values in the first lines, then run the block:
-
 ```sh
-PLATFORM_HOST={platform-domain}
-KEY_FILE={key-file-path}
-
-mkdir -p siplink/data && cd siplink
+mkdir -p siplink && cd siplink
 curl -fLO https://raw.githubusercontent.com/tom231efa/siplink-android/dev/platform/compose.yaml
-[ -e "$KEY_FILE" ] || head -c 64 /dev/urandom > "$KEY_FILE"
-chmod 400 "$KEY_FILE"
-sudo chown 10001:10001 data "$KEY_FILE"
-printf 'SIPLINK_PUBLIC_URL=https://%s\nSIPLINK_KEY_PATH=%s\n' "$PLATFORM_HOST" "$KEY_FILE" > .env
+echo 'SIPLINK_PUBLIC_URL=https://{platform-domain}' > .env
 docker compose up -d
 ```
 
 - `{platform-domain}`: the domain name or IP address the phones can reach.
-- `{key-file-path}`: an absolute path for the key file, outside the `siplink` directory, for example `"$HOME/siplink-key"`.
 
-The block makes the directory `siplink`, downloads [`platform/compose.yaml`](../platform/compose.yaml) into it, makes the 64-byte key file (an existing one is kept), gives the data directory and the key file to the container's user (uid `10001`), writes `.env` and starts the platform.
+Nothing else has to be prepared: the platform keeps its data in Docker volumes and makes its key file at the first start.
 
-**Back up the key file now.** The passwords and the private key of the built-in CA in the database are encrypted with it, and database backups do not contain it: without the key file a backup cannot be used. Keep the copy apart from both the server and the database backups.
+If port 443 or 389 is taken on the host, add `SIPLINK_HTTPS_PORT={https-port}` or `SIPLINK_LDAP_PORT={ldap-port}` as further lines to `.env`; with another HTTPS port, the address needs it too: `SIPLINK_PUBLIC_URL=https://{platform-domain}:{https-port}`.
+
+**Back up the key file now:**
+
+```sh
+docker compose cp siplink:/key/siplink-key {key-backup-path}
+```
+
+The passwords and the private key of the built-in CA in the database are encrypted with the key file, and database backups do not contain it: without the key file a backup cannot be used. Keep the copy apart from both the server and the database backups.
 
 ## Create the first administrator and sign in
 

@@ -1659,7 +1659,7 @@ COPY . .
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/siplink ./cmd/siplink
 
 FROM alpine:3.24
-RUN apk add --no-cache ca-certificates tzdata && adduser -D -u 10001 siplink && mkdir /data && chown siplink /data
+RUN apk add --no-cache ca-certificates tzdata && adduser -D -u 10001 siplink && mkdir /data /key && chown siplink /data /key
 COPY --from=build /out/siplink /usr/local/bin/
 USER siplink
 VOLUME /data
@@ -1671,8 +1671,15 @@ ENTRYPOINT ["siplink"]
 (`alpine:3.24` is the base of the local golang image; to be confirmed present as a standalone
 official image at build time.) `.dockerignore`: `.git`, `.env*`, `*.key`, `*.pem`, `*.db`,
 `data/`, `*.log`, `*.pcap*`, `.agent/`. `compose.yaml`: one service `siplink` (image `{user}/siplink:{tag}`), ports `443:8080` (or behind a
-proxy) and `389:1389`, volume `./data:/data`, secret `siplink-key` from a file outside the
-project, `restart: unless-stopped`, `read_only: true` root filesystem with `/data` writable.
+proxy) and `389:1389`, both movable on the host with `SIPLINK_HTTPS_PORT` and `SIPLINK_LDAP_PORT`
+in `.env`, `restart: unless-stopped`, `read_only: true` root filesystem. Two named volumes: `data`
+on `/data` (database, backups) and `key` on `/key`, with `SIPLINK_KEY_FILE=/key/siplink-key`, so
+that the platform makes the key file itself at the first start and nothing has to be prepared on
+the host (owner's request of 2026-12-03). The image owns both directories (uid 10001) and a new
+volume takes that over; the key file stays out of the data volume (§6.1). Until 0.2.0 the file
+had `./data:/data` and a secret `siplink-key` from a file outside the project, which needed the
+key file made and both given to uid 10001 by hand; such deployments keep working with their own
+`compose.yaml`, since `/run/secrets/siplink-key` is still the first default of `SIPLINK_KEY_FILE`.
 
 ### 7.6 Build and test commands (no local Go)
 

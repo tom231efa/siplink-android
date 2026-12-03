@@ -8,7 +8,7 @@ SipLink 管理平台为 SipLink 安卓客户端集中下发配置：账号、通
 
 平台是一个 Go 程序，带网页控制台，数据保存在 SQLite 中，以 Docker 镜像发布。源码在本仓库的 [`platform/`](../../platform) 目录，设计见 [platform/docs/DESIGN.md](../../platform/docs/DESIGN.md)。
 
-**先备份密钥文件。** 平台第一次启动时生成一个 64 字节的密钥文件（`SIPLINK_KEY_FILE`，Compose 部署时是 `/run/secrets/siplink-key`）。数据库里的 SIP 密码、LDAP 密码、内置 CA 的私钥都用它加密。数据库备份**不含**密钥文件；没有密钥文件，备份无法使用。请把密钥文件复制到与服务器、数据库备份都不同的地方，并且只让管理员能读到。
+**先备份密钥文件。** 平台第一次启动时生成一个 64 字节的密钥文件（`SIPLINK_KEY_FILE`，Compose 部署时是卷 `key` 里的 `/key/siplink-key`）。数据库里的 SIP 密码、LDAP 密码、内置 CA 的私钥都用它加密。数据库备份**不含**密钥文件；没有密钥文件，备份无法使用。请把密钥文件复制（`docker compose cp siplink:/key/siplink-key {密钥备份路径}`）到与服务器、数据库备份都不同的地方，并且只让管理员能读到。
 
 ## 部署（Docker）
 
@@ -16,17 +16,14 @@ SipLink 管理平台为 SipLink 安卓客户端集中下发配置：账号、通
 
 镜像：`ghcr.io/tom231efa/siplink`（linux/amd64、linux/arm64），标签为版本号和 `latest`。
 
-1. 新建目录并下载 [`platform/compose.yaml`](../../platform/compose.yaml) 到其中，准备 `data/`、64 字节密钥文件（放在该目录之外，容器内用户为 uid `10001`）和 `.env`，然后启动（HTTPS 端口 `443`，LDAP 端口 `389`）：
+1. 新建目录并下载 [`platform/compose.yaml`](../../platform/compose.yaml) 到其中，在旁边写好 `.env`，然后启动：
 
    ```sh
-   mkdir -p data
-   head -c 64 /dev/urandom > {密钥文件路径}
-   chmod 400 {密钥文件路径}
-   sudo chown 10001:10001 data {密钥文件路径}
-
    cat > .env <<'EOF'
    SIPLINK_PUBLIC_URL=https://{平台域名}
-   SIPLINK_KEY_PATH={密钥文件路径}
+   # 可选：主机上的端口，默认 443 和 389
+   # SIPLINK_HTTPS_PORT={HTTPS 端口}
+   # SIPLINK_LDAP_PORT={LDAP 端口}
    # 可选：固定镜像版本，默认 latest
    # SIPLINK_TAG={版本号}
    # 可选：手机访问 LDAP 用的名称，默认取 SIPLINK_PUBLIC_URL 的主机名
@@ -36,9 +33,17 @@ SipLink 管理平台为 SipLink 安卓客户端集中下发配置：账号、通
    docker compose up -d
    ```
 
-   `{密钥文件路径}` 换为该目录之外的实际路径（例如 `/srv/siplink/siplink-key`），`{平台域名}` 换为手机能访问到的域名（或 IP 地址），固定版本时把 `{版本号}` 换为镜像标签。
+   `{平台域名}` 换为手机能访问到的域名（或 IP 地址），固定版本时把 `{版本号}` 换为镜像标签。HTTPS 端口不是 443 时，地址里也要写上端口：`SIPLINK_PUBLIC_URL=https://{平台域名}:{HTTPS 端口}`。
 
-2. 创建第一个超级管理员（一次性密码只打印在终端，首次登录必须修改；`-e LANG=zh_CN.UTF-8` 使命令输出中文，见[语言](#语言)）：
+   主机上不需要做任何准备。数据库及其备份在卷 `data` 里，密钥文件在卷 `key` 里；密钥文件由平台在第一次启动时生成。这份 `compose.yaml` 需要 0.2.1 或更新的镜像：更早的镜像无法写入密钥文件（日志里是 `create key file: … permission denied`）。
+
+2. 备份密钥文件（见本文开头）：
+
+   ```sh
+   docker compose cp siplink:/key/siplink-key {密钥备份路径}
+   ```
+
+3. 创建第一个超级管理员（一次性密码只打印在终端，首次登录必须修改；`-e LANG=zh_CN.UTF-8` 使命令输出中文，见[语言](#语言)）：
 
    ```sh
    docker compose exec -e LANG=zh_CN.UTF-8 siplink siplink admin create --super {用户名}
@@ -55,6 +60,18 @@ docker compose up -d
 
 升级前先备份（见[备份与恢复](#备份与恢复)）。
 
+**用 0.2.0 及更早版本的 `compose.yaml` 部署的平台**，数据在 `compose.yaml` 旁边的 `data/` 目录里，密钥文件在 `SIPLINK_KEY_PATH` 指向的位置。继续使用原来的 `compose.yaml` 即可，换成新镜像也照常工作。不要直接用现在的 `compose.yaml` 替换它：平台会带着空的卷和新生成的密钥文件启动。要把这样的部署迁到现在的 `compose.yaml`（镜像 0.2.1 或更新）：
+
+```sh
+docker compose down
+# 此时把 compose.yaml 换成现在的版本；.env 里的 SIPLINK_KEY_PATH 不再使用。
+docker compose run --rm --no-deps -u 0 -v "$PWD/data":/old-data:ro -v {密钥文件路径}:/old-key:ro --entrypoint sh siplink -c \
+  'rm -f /data/siplink.db-wal /data/siplink.db-shm && cp -a /old-data/. /data/ && cp /old-key /key/siplink-key && chown -R 10001:10001 /data /key && chmod 600 /key/siplink-key'
+docker compose up -d
+```
+
+`{密钥文件路径}` 是这个部署一直在用的密钥文件。迁移后原来的 `data/` 目录和密钥文件不再被读取；等平台运行正常、两者都有了新的备份之后再处理它们。
+
 ### 从源码构建镜像
 
 ```sh
@@ -70,6 +87,7 @@ docker build -t ghcr.io/tom231efa/siplink:dev platform
 | 变量 | 默认值 | 作用 |
 |---|---|---|
 | `SIPLINK_PUBLIC_URL` | 必填 | 二维码和同步地址使用的公开地址 |
+| `SIPLINK_HTTPS_PORT` / `SIPLINK_LDAP_PORT` | `443` / `389` | 主机上的端口。由 `compose.yaml` 读取，不是平台的变量；未设置 `SIPLINK_LDAP_PUBLIC_PORT` 时它跟随 `SIPLINK_LDAP_PORT` |
 | `SIPLINK_TLS` | `auto` | `auto`：平台自己提供 HTTPS；`off`：由反向代理提供 HTTPS（见 `SIPLINK_TRUSTED_PROXIES`） |
 | `SIPLINK_TLS_CERT_FILE` / `SIPLINK_TLS_KEY_FILE` | 空 | 使用自有证书文件（优先于在「系统」页面上传的证书和内置 CA） |
 | `SIPLINK_TLS_EXTRA_NAMES` | 空 | 内置 CA 签发的服务器证书额外包含的名称（逗号分隔） |
@@ -206,9 +224,9 @@ docker compose exec siplink rm /tmp/key.pem /tmp/chain.pem
 
 ## 备份与恢复
 
-- 每天 `SIPLINK_BACKUP_TIME`（容器时区）自动备份到 `data/backups/siplink-{日期}.db`，保留 `SIPLINK_BACKUP_KEEP` 份。「系统」页面可以「立即备份」。
-- 命令行：`docker compose exec siplink siplink backup /data/backups/{文件名}.db`。
-- 恢复：停止容器，把备份文件复制为 `data/siplink.db`（删除旧的 `siplink.db-wal`、`siplink.db-shm`），用**同一个密钥文件**启动。没有原密钥文件时，加密的密码不可用，两步验证的恢复码和邮箱验证码也无法验证（需 `reset-2fa`）。
+- 每天 `SIPLINK_BACKUP_TIME`（容器时区）自动备份到 `/data/backups/siplink-{日期}.db`（在卷 `data` 里），保留 `SIPLINK_BACKUP_KEEP` 份。「系统」页面可以「立即备份」。
+- 命令行：`docker compose exec siplink siplink backup /data/backups/{文件名}.db`。把备份从卷里复制出来：`docker compose cp siplink:/data/backups/{文件名}.db .`
+- 恢复：停止平台，把备份文件放到 `/data/siplink.db` 的位置（删除旧的 `siplink.db-wal`、`siplink.db-shm`），用**同一个密钥文件**启动，命令见[下文](#下载备份)。没有原密钥文件时，加密的密码不可用，两步验证的恢复码和邮箱验证码也无法验证（需 `reset-2fa`）。
 - 密钥文件不在备份里，见本文第一段。
 
 ### 下载备份
@@ -231,18 +249,24 @@ age -d -o {备份文件名}.db {备份文件名}.db.age
 docker run --rm -it -v "$PWD":/w -w /w golang:1.27.4-trixie go run filippo.io/age/cmd/age@v1.3.2 -d -o {备份文件名}.db {备份文件名}.db.age
 ```
 
-从下载的备份恢复：
+从备份恢复，在放有 `compose.yaml` 和备份文件的目录里运行：
 
 ```sh
 docker compose stop siplink
-sudo cp {备份文件名}.db data/siplink.db
-sudo chown 10001:10001 data/siplink.db
-sudo chmod 600 data/siplink.db
-sudo rm -f data/siplink.db-wal data/siplink.db-shm
+docker compose run --rm --no-deps -u 0 -v "$PWD":/in:ro --entrypoint sh siplink -c \
+  'cp /in/{备份文件名}.db /data/siplink.db && rm -f /data/siplink.db-wal /data/siplink.db-shm && chown 10001:10001 /data/siplink.db && chmod 600 /data/siplink.db'
 docker compose start siplink
 ```
 
-`data/` 替换为 Compose 中挂载到容器 `/data` 的目录；密钥文件必须是生成该备份的平台所用的同一个文件。
+密钥文件必须是生成该备份的平台所用的那一个。换到新主机时，在第一次启动之前把两者都放好，当前目录里要有 `compose.yaml`、`.env`、密钥文件的副本和备份文件：
+
+```sh
+docker compose run --rm --no-deps -u 0 -v "$PWD":/in:ro --entrypoint sh siplink -c \
+  'cp /in/{密钥备份文件名} /key/siplink-key && cp /in/{备份文件名}.db /data/siplink.db && chown 10001:10001 /key/siplink-key /data/siplink.db && chmod 600 /key/siplink-key /data/siplink.db'
+docker compose up -d
+```
+
+`{密钥备份文件名}` 是密钥文件副本的文件名。
 
 ## 日常使用
 

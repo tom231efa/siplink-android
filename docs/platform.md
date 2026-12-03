@@ -8,7 +8,7 @@ The SipLink management platform provisions configuration to the SipLink Android 
 
 The platform is a Go program with a web console; it keeps its data in SQLite and is published as a Docker image. The source code is in the [`platform/`](../platform) directory of this repository; the design is in [platform/docs/DESIGN.md](../platform/docs/DESIGN.md).
 
-**Back up the key file first.** On its first start, the platform generates a 64-byte key file (`SIPLINK_KEY_FILE`; `/run/secrets/siplink-key` in a Compose deployment). The SIP passwords, LDAP passwords and the private key of the built-in CA in the database are encrypted with it. Database backups do **not** contain the key file; without the key file, a backup cannot be used. Copy the key file to a place separate from both the server and the database backups, readable by administrators only.
+**Back up the key file first.** On its first start, the platform generates a 64-byte key file (`SIPLINK_KEY_FILE`; `/key/siplink-key`, in the volume `key`, in a Compose deployment). The SIP passwords, LDAP passwords and the private key of the built-in CA in the database are encrypted with it. Database backups do **not** contain the key file; without the key file, a backup cannot be used. Copy the key file (`docker compose cp siplink:/key/siplink-key {key-backup-path}`) to a place separate from both the server and the database backups, readable by administrators only.
 
 ## Deployment (Docker)
 
@@ -16,17 +16,14 @@ For the steps from an empty host to the first bound phone, see the [Quickstart](
 
 Image: `ghcr.io/tom231efa/siplink` (linux/amd64, linux/arm64), tagged with the version number and `latest`.
 
-1. Download [`platform/compose.yaml`](../platform/compose.yaml) into a new directory, prepare `data/`, the 64-byte key file (outside that directory, container user uid `10001`), and `.env`, then start (HTTPS on port `443`, LDAP on port `389`):
+1. Download [`platform/compose.yaml`](../platform/compose.yaml) into a new directory, write `.env` next to it and start:
 
    ```sh
-   mkdir -p data
-   head -c 64 /dev/urandom > {key-file-path}
-   chmod 400 {key-file-path}
-   sudo chown 10001:10001 data {key-file-path}
-
    cat > .env <<'EOF'
    SIPLINK_PUBLIC_URL=https://{platform-domain}
-   SIPLINK_KEY_PATH={key-file-path}
+   # Optional: the ports on the host (default 443 and 389)
+   # SIPLINK_HTTPS_PORT={https-port}
+   # SIPLINK_LDAP_PORT={ldap-port}
    # Optional: pin the image version (default latest)
    # SIPLINK_TAG={version}
    # Optional: host name phones use for LDAP (default: host name of SIPLINK_PUBLIC_URL)
@@ -36,9 +33,17 @@ Image: `ghcr.io/tom231efa/siplink` (linux/amd64, linux/arm64), tagged with the v
    docker compose up -d
    ```
 
-   Replace `{key-file-path}` with the key file path outside this directory (for example `/srv/siplink/siplink-key`), `{platform-domain}` with a domain name (or IP address) phones can reach, and `{version}` with the image tag if pinned.
+   Replace `{platform-domain}` with a domain name (or IP address) phones can reach, and `{version}` with the image tag if pinned. With an HTTPS port other than 443, name it in the address as well: `SIPLINK_PUBLIC_URL=https://{platform-domain}:{https-port}`.
 
-2. Create the first super administrator (the one-time password is printed only in the terminal and must be changed at the first sign-in; output is English unless a language is set, see [Languages](#languages)):
+   Nothing has to be prepared on the host. The database and its backups are in the volume `data`, the key file in the volume `key`; the platform makes the key file at its first start. This `compose.yaml` needs the image 0.2.1 or later: older images cannot write the key file (`create key file: … permission denied` in the log).
+
+2. Back up the key file (see the top of this page):
+
+   ```sh
+   docker compose cp siplink:/key/siplink-key {key-backup-path}
+   ```
+
+3. Create the first super administrator (the one-time password is printed only in the terminal and must be changed at the first sign-in; output is English unless a language is set, see [Languages](#languages)):
 
    ```sh
    docker compose exec siplink siplink admin create --super {user-name}
@@ -55,6 +60,18 @@ docker compose up -d
 
 Back up before upgrading (see [Backup and restore](#backup-and-restore)).
 
+**Deployments made with the `compose.yaml` of 0.2.0 or earlier** keep their data in the directory `data/` next to `compose.yaml` and their key file where `SIPLINK_KEY_PATH` points. With their own `compose.yaml` they keep working, also with newer images. Do not put the current `compose.yaml` in its place just like that: the platform would start with empty volumes and a new key file. To move such a deployment to the current `compose.yaml` (image 0.2.1 or later):
+
+```sh
+docker compose down
+# Now replace compose.yaml with the current one; SIPLINK_KEY_PATH in .env is no longer used.
+docker compose run --rm --no-deps -u 0 -v "$PWD/data":/old-data:ro -v {key-file-path}:/old-key:ro --entrypoint sh siplink -c \
+  'rm -f /data/siplink.db-wal /data/siplink.db-shm && cp -a /old-data/. /data/ && cp /old-key /key/siplink-key && chown -R 10001:10001 /data /key && chmod 600 /key/siplink-key'
+docker compose up -d
+```
+
+`{key-file-path}` is the key file the deployment has used so far. The old `data/` directory and key file are not read any more afterwards; keep them until the platform runs and both have a new backup.
+
 ### Building the image from source
 
 ```sh
@@ -70,6 +87,7 @@ Common environment variables (for the full list, see [platform/docs/DESIGN.md](.
 | Variable | Default | Purpose |
 |---|---|---|
 | `SIPLINK_PUBLIC_URL` | Required | Public address used in QR codes and sync addresses |
+| `SIPLINK_HTTPS_PORT` / `SIPLINK_LDAP_PORT` | `443` / `389` | Ports on the host. Read by `compose.yaml`, not by the platform; `SIPLINK_LDAP_PUBLIC_PORT` follows `SIPLINK_LDAP_PORT` unless set |
 | `SIPLINK_TLS` | `auto` | `auto`: the platform serves HTTPS itself; `off`: a reverse proxy serves HTTPS (see `SIPLINK_TRUSTED_PROXIES`) |
 | `SIPLINK_TLS_CERT_FILE` / `SIPLINK_TLS_KEY_FILE` | Empty | Use own certificate files (they take precedence over a certificate uploaded on the "System" page and over the built-in CA) |
 | `SIPLINK_TLS_EXTRA_NAMES` | Empty | Extra names in the server certificate issued by the built-in CA (comma-separated) |
@@ -206,9 +224,9 @@ Super administrators configure SMTP on the "Mail" page: server, port, encryption
 
 ## Backup and restore
 
-- Every day at `SIPLINK_BACKUP_TIME` (container time zone), an automatic backup is written to `data/backups/siplink-{date}.db`, keeping `SIPLINK_BACKUP_KEEP` copies. The "System" page has "Back up now".
-- Command line: `docker compose exec siplink siplink backup /data/backups/{file-name}.db`.
-- Restore: stop the container, copy the backup file to `data/siplink.db` (delete the old `siplink.db-wal` and `siplink.db-shm`), and start with **the same key file**. Without the original key file, the encrypted passwords cannot be used, and recovery codes and e-mail codes for two-step verification cannot be verified either (`reset-2fa` is needed).
+- Every day at `SIPLINK_BACKUP_TIME` (container time zone), an automatic backup is written to `/data/backups/siplink-{date}.db` (in the volume `data`), keeping `SIPLINK_BACKUP_KEEP` copies. The "System" page has "Back up now".
+- Command line: `docker compose exec siplink siplink backup /data/backups/{file-name}.db`. To copy a backup out of the volume: `docker compose cp siplink:/data/backups/{file-name}.db .`
+- Restore: stop the platform, put the backup file in the place of `/data/siplink.db` (deleting the old `siplink.db-wal` and `siplink.db-shm`), and start with **the same key file**; the commands are [below](#downloading-backups). Without the original key file, the encrypted passwords cannot be used, and recovery codes and e-mail codes for two-step verification cannot be verified either (`reset-2fa` is needed).
 - The key file is not in the backups, see the first part of this page.
 
 ### Downloading backups
@@ -231,18 +249,24 @@ Replace `{backup-name}` with the downloaded file name (without the extension); t
 docker run --rm -it -v "$PWD":/w -w /w golang:1.27.4-trixie go run filippo.io/age/cmd/age@v1.3.2 -d -o {backup-name}.db {backup-name}.db.age
 ```
 
-To restore from a downloaded backup:
+To restore from a backup, in the directory that holds `compose.yaml` and the backup file:
 
 ```sh
 docker compose stop siplink
-sudo cp {backup-name}.db data/siplink.db
-sudo chown 10001:10001 data/siplink.db
-sudo chmod 600 data/siplink.db
-sudo rm -f data/siplink.db-wal data/siplink.db-shm
+docker compose run --rm --no-deps -u 0 -v "$PWD":/in:ro --entrypoint sh siplink -c \
+  'cp /in/{backup-name}.db /data/siplink.db && rm -f /data/siplink.db-wal /data/siplink.db-shm && chown 10001:10001 /data/siplink.db && chmod 600 /data/siplink.db'
 docker compose start siplink
 ```
 
-Replace `data/` with the directory mounted at `/data` in the container in Compose; the key file must be the same file used by the platform that made the backup.
+The key file must be the one of the platform that made the backup. On a new host, put both in place before the first start, with `compose.yaml`, `.env`, the copy of the key file and the backup file in the current directory:
+
+```sh
+docker compose run --rm --no-deps -u 0 -v "$PWD":/in:ro --entrypoint sh siplink -c \
+  'cp /in/{key-backup-name} /key/siplink-key && cp /in/{backup-name}.db /data/siplink.db && chown 10001:10001 /key/siplink-key /data/siplink.db && chmod 600 /key/siplink-key /data/siplink.db'
+docker compose up -d
+```
+
+`{key-backup-name}` is the file name of the copy of the key file.
 
 ## Daily use
 
